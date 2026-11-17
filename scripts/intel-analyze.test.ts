@@ -60,7 +60,94 @@ function ledger(directory: string) {
   return existsSync(path) ? readFileSync(path, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line)) : []
 }
 
+function fixtureWithRuntimeScenario(scenario: string) {
+  const directory = fixture()
+  const path = join(directory, "fixture.json")
+  const marker = JSON.parse(readFileSync(path, "utf8"))
+  marker.scenario = scenario
+  writeFileSync(path, JSON.stringify(marker, null, 2))
+  return directory
+}
+
 describe("explicit CLI subprocess acceptance (fake provider, network denied)", () => {
+  it.each(["SIGINT", "SIGTERM"])("%s cancels the active request, drains before releasing owner, and starts no next step", (signal) => {
+    const directory = fixtureWithRuntimeScenario("cancel-drain")
+    plan(directory)
+    const wrapper = `
+      import { existsSync, readFileSync } from 'node:fs';
+      import { join } from 'node:path';
+      const { runExplicitAnalysisCli } = await import(${JSON.stringify(pathToFileURL(join(root, "scripts/intel-analyze.ts")).href)});
+      const directory = ${JSON.stringify(directory)};
+      let emitted = false;
+      let ownerDuringDrain = false;
+      const monitor = setInterval(() => {
+        if (!emitted && existsSync(join(directory, 'fake-provider-ledger.jsonl'))) {
+          emitted = true;
+          process.emit(${JSON.stringify(signal)});
+        }
+        if (existsSync(join(directory, 'fixture-draining.json')) && !existsSync(join(directory, 'fixture-drained.json'))) {
+          ownerDuringDrain ||= existsSync(join(directory, 'execute-owner.json'));
+        }
+      }, 5);
+      try {
+        const value = await runExplicitAnalysisCli(['execute', '--directory', directory, '--execution-id', 'run-001']);
+        console.log(JSON.stringify({ value, emitted, ownerDuringDrain }));
+      } finally { clearInterval(monitor); }
+    `
+    const finished = run(directory, "--input-type=module", ["-e", wrapper])
+    expect(finished.status, JSON.stringify(finished.value)).toBe(0)
+    expect(finished.value.emitted).toBe(true)
+    expect(finished.value.ownerDuringDrain).toBe(true)
+    expect(finished.value.value.execution.analyze.ok).toBe(false)
+    expect(ledger(directory)).toHaveLength(1)
+    expect(existsSync(join(directory, "fixture-drained.json"))).toBe(true)
+    expect(JSON.parse(readFileSync(join(directory, "fixture-draining.json"), "utf8")).ownerPresentDuringDrain).toBe(true)
+    expect(existsSync(join(directory, "execute-owner.json"))).toBe(false)
+    const shown = cli(directory, "show").value
+    expect(shown.receipts[0].status).toBe("unknown")
+    expect(shown.analyses[0].receiptId).toBe(shown.receipts[0].id)
+    expect(shown.receipts[0].attempts[0].usageRecorded).toBe(true)
+  }, 90000)
+
+  it("retains owner when the provider cleanup cannot be certified", () => {
+    const directory = fixtureWithRuntimeScenario("cleanup-failed")
+    plan(directory)
+    expect(cli(directory, "execute").status).toBe(2)
+    expect(existsSync(join(directory, "execute-owner.json"))).toBe(true)
+    expect(ledger(directory)).toHaveLength(1)
+    const shown = cli(directory, "show").value
+    expect(shown.receipts[0].status).toBe("unknown")
+    expect(cli(directory, "execute").value.duplicateExecution).toBe(true)
+    expect(ledger(directory)).toHaveLength(1)
+  }, 90000)
+
+  it("retains owner and reconciles the receipt if analysis persistence fails after billing", () => {
+    const directory = fixture()
+    plan(directory)
+    const native = new NativeDatabase(join(directory, "analysis.sqlite3"))
+    native.exec("CREATE TRIGGER fixture_analysis_failure BEFORE INSERT ON intel_analysis BEGIN SELECT RAISE(ABORT, 'fixture_analysis_write_failure'); END")
+    native.close()
+    expect(cli(directory, "execute").status).toBe(2)
+    expect(existsSync(join(directory, "execute-owner.json"))).toBe(true)
+    const shown = cli(directory, "show").value
+    expect(shown.analyses).toHaveLength(0)
+    expect(shown.receipts).toHaveLength(1)
+    expect(shown.receipts[0].analysisMissing).toBe(true)
+    expect(ledger(directory)).toHaveLength(1)
+  }, 90000)
+
+  it("retains owner when durable final result storage fails after all business rows are terminal", () => {
+    const directory = fixture()
+    plan(directory)
+    writeFileSync(join(directory, "operations/run-001.result.json"), "preexisting output must survive")
+    expect(cli(directory, "execute").status).toBe(2)
+    expect(readFileSync(join(directory, "operations/run-001.result.json"), "utf8")).toBe("preexisting output must survive")
+    expect(existsSync(join(directory, "execute-owner.json"))).toBe(true)
+    const shown = cli(directory, "show").value
+    expect(shown.analyses).toHaveLength(4)
+    expect(shown.receipts).toHaveLength(4)
+    expect(ledger(directory)).toHaveLength(4)
+  }, 90000)
   it("persists four calls, reopens read-only, reuses same/new execution, and applies policy-only with zero calls", () => {
     const directory = fixture()
     plan(directory)

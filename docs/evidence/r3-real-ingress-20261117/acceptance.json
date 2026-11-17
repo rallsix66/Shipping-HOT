@@ -1,0 +1,194 @@
+{
+  "date": "2026-11-17",
+  "timezone": "Asia/Shanghai",
+  "reviewedCodeBaseline": "51f5ad717dc5825fbabb4b78100c575f60686ee5",
+  "branch": "codex/shipping-hot-r3-real-ingress-20261117",
+  "node": "v24.15.0",
+  "abi": "137",
+  "pnpm": "10.30.3",
+  "gates": {
+    "install": {
+      "exitCode": 0,
+      "fresh": true,
+      "frozen": true,
+      "offline": true,
+      "scriptsEnabled": true
+    },
+    "build": {
+      "exitCode": 0
+    },
+    "typecheck": {
+      "exitCode": 0
+    },
+    "lint": {
+      "exitCode": 0
+    },
+    "vitest": {
+      "exitCode": 0,
+      "files": 183,
+      "passed": 2342,
+      "skipped": 10,
+      "failed": 0,
+      "workers": 4,
+      "addedSinceReviewedBaseline": 39
+    },
+    "deltaWhitespace": {
+      "exitCode": 0
+    },
+    "historicalStackWhitespace": {
+      "range": "origin/main...51f5ad7",
+      "exitCode": 2,
+      "findings": 4363,
+      "files": 372,
+      "rawIgnoredPath": ".tmp/real-ingress-checks/historical-stack-whitespace-raw.txt"
+    }
+  },
+  "focused": {
+    "externalAdmission": 19,
+    "realCliRefusal": 4,
+    "fullHttpCancellation": 4,
+    "cliSubprocess": 16,
+    "boundedHttp": 13,
+    "explicitCore": 15,
+    "legacyPipeline": 13,
+    "policy": 18
+  },
+  "inputs": [
+    {
+      "path": "scripts/intel-analyze-real.test.ts",
+      "sha256": "32609d2f993761a6e6de117b144ef1ae3820653e0b1cdf306860eb9687e3bc60"
+    },
+    {
+      "path": "scripts/intel-analyze.test.ts",
+      "sha256": "a0d9c50d095a4ac91843d559dbea0ff34e5f480339f9cfada8cb78ab4261039e"
+    },
+    {
+      "path": "scripts/intel-analyze.ts",
+      "sha256": "2a3cdeade6c2ae9a04db90836109dd20734f84289b71795ac1cef6e1e6a8577a"
+    },
+    {
+      "path": "server/intel/llm/analyze-pipeline.ts",
+      "sha256": "23bfd4df3279318322c0fab35adf5fa8f0622a7599662a7fc85ed12558c4be37"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis-contract.ts",
+      "sha256": "d5f71509227e724991af2ec9841e13515c64dd8143b2a4645500aea77fde2c70"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis-fixture.test.ts",
+      "sha256": "b6892b1ee1a443e5153995acc20da3c72ea75b73c8af86bbf8aa18e456e856b3"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis.test.ts",
+      "sha256": "7b8a6dd02e64fd136f22613db3b2ac06b64e66abf516b8bc89d7985027dec247"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis.ts",
+      "sha256": "88985df2b90c462c07cc7b4687e540222c7af15537f8a26ab93a0322b37409fc"
+    },
+    {
+      "path": "server/intel/llm/explicit-http-cancellation.test.ts",
+      "sha256": "4f410017db6ace38ccc70e8a759217c218f0b9540ebf15bfeeabbe85e1ac5391"
+    },
+    {
+      "path": "server/intel/llm/explicit-real-evidence.test.ts",
+      "sha256": "8702df7ab0dcda1a324925d9283fc230bbb60c569587de3d25d1792f645c3e58"
+    },
+    {
+      "path": "server/intel/llm/explicit-real-evidence.ts",
+      "sha256": "e9518f63cdb24f6c8cb6203541ee9a1730847a29a62054efd98f48f61fdaedde"
+    },
+    {
+      "path": "server/intel/llm/offline-analyze-policy.ts",
+      "sha256": "3ee940abd1e8b02204092adf46755cb52dc3f4ae81c7235bfb4380d0a669ea9a"
+    },
+    {
+      "path": "server/intel/llm/openai-compatible-http.test.ts",
+      "sha256": "83cb9485691972d71d6e860680073ece434ac0191d69787bcdac2d042bd8394e"
+    },
+    {
+      "path": "server/intel/llm/openai-compatible-http.ts",
+      "sha256": "d3c7372e32b8e5e88396cdb635657362f62b153d51b84c2577c7b118a8706680"
+    },
+    {
+      "path": "server/intel/llm/openai-compatible.ts",
+      "sha256": "5262fdaac6fb0035f88440a7688a3f8c94dd6878839d32ba528ac1158fb4fa35"
+    },
+    {
+      "path": "server/intel/llm/receipts.test.ts",
+      "sha256": "234bb08aec3472bec51fdddd436c53ebac64c55802b718f306ac9fe0cdea18cf"
+    },
+    {
+      "path": "server/intel/llm/receipts.ts",
+      "sha256": "6dbcb882f47ddab80769412ed3a8d32349f145e1be2fa9cd10534471c346c4de"
+    }
+  ],
+  "logs": [
+    {
+      "path": ".tmp/real-ingress-checks/install.txt",
+      "sha256": "dbc76385640535b17f7cd9d4766555681c5d8f540840aa300c34fbbd7f104608",
+      "bytes": 2387
+    },
+    {
+      "path": ".tmp/real-ingress-checks/build.txt",
+      "sha256": "aa948030306e8b7d4f31596610bd6b2d5c7f5371c6357b1f761ace8c8cf3d937",
+      "bytes": 8052
+    },
+    {
+      "path": ".tmp/real-ingress-checks/typecheck.txt",
+      "sha256": "727d6b47e3bda2adf5bb36d7f064d1134f8c3cc91e75fd79d5cfbe450699ab51",
+      "bytes": 217
+    },
+    {
+      "path": ".tmp/real-ingress-checks/lint.txt",
+      "sha256": "96e289e4ea102c7414def6225f210fa104067cdf07fdee3c3f93040694867192",
+      "bytes": 106
+    },
+    {
+      "path": ".tmp/real-ingress-checks/vitest-full.txt",
+      "sha256": "c603ba3dc1c1e01aff171f373f0368528cf83e0212dd6f9e82f2906dffe90a46",
+      "bytes": 33354
+    },
+    {
+      "path": ".tmp/real-ingress-checks/vitest-real-authority.txt",
+      "sha256": "dfdcbdf3145b9d072cfbcb0283e38fa4d32e7b0964b5a5509c545782cf8a794b",
+      "bytes": 3055
+    },
+    {
+      "path": ".tmp/real-ingress-checks/neat-inventory.txt",
+      "sha256": "7ffe2dff96c1e647396292022a7951747dd381e810f73859bf1bd2cb31215b7e",
+      "bytes": 48073
+    }
+  ],
+  "limits": {
+    "maximumRequests": 5,
+    "paidRetries": 0,
+    "timeoutMs": 30000,
+    "maxResponseBytes": 262144,
+    "outputCaps": [
+      256,
+      2048,
+      256,
+      256,
+      256
+    ]
+  },
+  "real": {
+    "admittedRecords": 0,
+    "executionApprovals": 0,
+    "imports": 0,
+    "modelRequests": 0,
+    "spending": 0,
+    "sample": "Shekou /ywgg/1199 archive excerpt, not admitted",
+    "originalModelUseBasis": "missing",
+    "exactPersistedVersion": "not verified",
+    "currentQuoteAndApprovedAmount": null
+  },
+  "S7": "NOT_RUN",
+  "priorBrowseHarnessThisRound": "NOT_RUN",
+  "R3Overall": "not passed",
+  "independentCodeReview": "pending",
+  "merge": "NOT_RUN",
+  "deployment": "NOT_RUN",
+  "residue": "retained"
+}

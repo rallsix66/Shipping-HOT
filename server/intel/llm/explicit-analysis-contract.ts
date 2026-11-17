@@ -40,6 +40,7 @@ export interface ExplicitAnalysisLimits {
   /** A deliberately supplied one-execution estimate ceiling; never a monthly pool. */
   maxEstimatedCost: number
   timeoutMs: number
+  maxResponseBytes: number
 }
 
 export const DEFAULT_EXPLICIT_ANALYSIS_LIMITS: ExplicitAnalysisLimits = {
@@ -50,6 +51,7 @@ export const DEFAULT_EXPLICIT_ANALYSIS_LIMITS: ExplicitAnalysisLimits = {
   maxExtractBytes: 8192,
   maxEstimatedCost: 0,
   timeoutMs: 30_000,
+  maxResponseBytes: 256 * 1024,
 }
 
 export interface ExplicitAnalysisRequestDescriptor {
@@ -92,6 +94,12 @@ export interface ExplicitAnalysisPlan {
   currency: string
   worstCaseCost: number
   maximumRequests: 5
+  httpPolicy: {
+    maxResponseBytes: number
+    timeoutMs: number
+    modelRule: "exact"
+    redirect: "error"
+  }
 }
 
 export interface ExplicitPipelineControls {

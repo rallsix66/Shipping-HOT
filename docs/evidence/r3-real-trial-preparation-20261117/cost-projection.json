@@ -1,0 +1,54 @@
+{
+  "kind": "read_only_metadata_what_if_not_an_executable_plan",
+  "date": "2026-11-17",
+  "codeReviewBaseline": "51f5ad717dc5825fbabb4b78100c575f60686ee5",
+  "material": {
+    "catalogId": "MY-C01",
+    "locator": "/rss/channel/item[3]",
+    "responseBytes": 7619,
+    "responseSha256": "a53ae6ded69ef3a0a64bd64c8824d69392592e00a6f87a97425ea82636c4858f",
+    "titleUtf8Sha256": "82b632047519a3a89e2884da7f6acaec15f95620426eabd38a7ba10a20a7c0b0",
+    "linkUtf8Sha256": "03a4e83cacd952987e853c6c2e7716a24e3645f6483beae51f8f7334aa1dc7f8",
+    "descriptionChars": 0,
+    "normalizedContentHash": null,
+    "realAdmission": "not_granted",
+    "currentlySendable": "none",
+    "hypotheticalScope": "metadata_only_title_with_null_body",
+    "currentA2Contract": "disallowed maps to no sendable scope; metadata contract change would require separate review"
+  },
+  "proposedModelName": "deepseek-v4-flash",
+  "currentModelAvailabilityVerified": false,
+  "historicalPriceOnly": {
+    "source": "server/providers/translation/deepseek-provider.ts:10-20",
+    "reference": "deepseek-official-2026-09-02",
+    "currency": "USD",
+    "inputPerMillionCacheMissPeak": 0.44,
+    "outputPerMillionPeak": 1.32,
+    "currentQuoteVerified": false
+  },
+  "estimation": {
+    "fullSerializedChatUtf8BytesPlusFraming": 128,
+    "derivedExtractionExpansionForEachScore": 53248,
+    "maxInputTokensPerStep": 65536,
+    "maxExtractBytes": 8192,
+    "maximumRequests": 5,
+    "automaticOrAdditionalPaidRetries": 0
+  },
+  "steps": [
+    { "step": "prefilter", "inputBound": 887, "outputCap": 256, "promptSha256": "8e2ec3066fbdf01ad27b64cfb56a70e6cc0461b41e7d7665bc3cf70c9077a7cd", "historicalUsdEstimate": 0.00072820 },
+    { "step": "extract", "inputBound": 3267, "outputCap": 2048, "promptSha256": "4a8ac43c50846774b0be6d22009734f11a32b92e9c2880997da76142ec89c5f7", "historicalUsdEstimate": 0.00414084 },
+    { "step": "severity", "attemptIndex": 1, "inputBound": 54176, "outputCap": 256, "promptSha256": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0", "historicalUsdEstimate": 0.02417536 },
+    { "step": "severity", "attemptIndex": 2, "inputBound": 54176, "outputCap": 256, "promptSha256": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0", "historicalUsdEstimate": 0.02417536 },
+    { "step": "severity_tiebreak", "attemptIndex": 3, "inputBound": 54176, "outputCap": 256, "promptSha256": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0", "historicalUsdEstimate": 0.02417536 }
+  ],
+  "fourRequestsHistoricalUsd": 0.05321976,
+  "fiveRequestsHistoricalUsd": 0.07739512,
+  "allStepsAtInputCapHistoricalUsdEnvelope": 0.14823424,
+  "conditionalProposedRunCapUsd": 0.08,
+  "conditionalRunCapRequires": "separately approved metadata scope contract change, current verified rates no higher than snapshot, identical title-only payload/model/prompts/limits, real admission, explicit spending approval and monthly availability",
+  "recommendedPaidExecutionForThisMaterial": false,
+  "currentlyApprovedRealSpend": 0,
+  "currentRealPricesMonthlyBudgetAndRemaining": null,
+  "modelCallsInThisPreparation": 0,
+  "realImportsInThisPreparation": 0
+}

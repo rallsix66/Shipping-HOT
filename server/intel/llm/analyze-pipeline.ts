@@ -118,6 +118,9 @@ export interface AnalyzePipelineInput {
   resolveClaimConfig?: (db: Database) => Promise<PaidClaimBudgetConfig>
   now?: () => Date
   timeoutMs?: number
+  /** Explicit caller cancellation; forwarded through the paid claim to the actual transport. */
+  signal?: AbortSignal
+  onUnsafeShutdown?: (code: string) => void
   /** Preallocated by the explicit executor before any paid claim; legacy callers generate one. */
   runId?: string
   /** Controlled explicit execution only; no browser/read path supplies this. */
@@ -553,7 +556,9 @@ async function callChatStep(input: {
   explicit?: ExplicitPipelineControls
   intelRepo: AnalyzePipelineInput["intelRepo"]
   runId: string
+  signal?: AbortSignal
 }): Promise<ReceiptResult> {
+  if (input.signal?.aborted) throw new ExplicitExecutionError("analysis_cancelled", "execution cancelled before paid claim")
   // Per-step currency MUST equal the real model currency BEFORE provider.
   // CNY pool + USD model fails in claim assert with zero attempt/provider.
   const ctx: PaidRequestContext = {
@@ -569,6 +574,7 @@ async function callChatStep(input: {
   const tokensOut = prepared?.descriptor.maxOutputTokens ?? input.estimatedTokensOut ?? 200
   const estimatedCost = prepared?.descriptor.estimatedCost ?? estimateTokenCost(input.model, tokensIn, tokensOut)
   if (prepared) await input.explicit!.beforeRequest?.(prepared.descriptor)
+  if (input.signal?.aborted) throw new ExplicitExecutionError("analysis_cancelled", "execution cancelled before paid claim")
   return paidRequest(
     ctx,
     {
@@ -615,7 +621,7 @@ async function callChatStep(input: {
           { role: "system", content: input.system },
           { role: "user", content: user },
         ],
-      })
+      }, { signal: input.signal })
       const content = response.choices[0]?.message.content ?? ""
       return {
         response: { kind: "analyze_chat", content, transport: "injected", ...(prepared ? { finishReason: response.choices[0]?.finish_reason, validationError: response.validationError } : {}) },
@@ -802,6 +808,9 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
     resolveClaimConfig,
     now: input.now,
     timeoutMs: input.timeoutMs,
+    signal: input.signal,
+    awaitProviderSettlement: Boolean(input.explicit),
+    onUnsafeShutdown: input.onUnsafeShutdown,
   }
 
   const initialPayload = input.explicit
@@ -865,6 +874,7 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
           explicit: input.explicit,
           intelRepo: input.intelRepo,
           runId,
+          signal: input.signal,
           provider: prefilterBinding.provider,
           model: prefilterBinding.model,
           capability: "intel_prefilter",
@@ -1050,6 +1060,7 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
           explicit: input.explicit,
           intelRepo: input.intelRepo,
           runId,
+          signal: input.signal,
           provider: extractBinding.provider,
           model: extractBinding.model,
           capability: "intel_extract",
@@ -1187,6 +1198,7 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
         explicit: input.explicit,
         intelRepo: input.intelRepo,
         runId,
+        signal: input.signal,
         provider: extractBinding.provider,
         model: extractBinding.model,
         capability: "intel_extract",

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest"
-import type { OpenAiChatRequest } from "#/intel/llm/openai-compatible"
-import { BoundedHttpError, createBoundedOpenAiHttpTransport } from "#/intel/llm/openai-compatible-http"
+import { describe, expect, it, vi } from "vitest"
+import { type OpenAiChatRequest, createOpenAiCompatibleClient } from "#/intel/llm/openai-compatible"
+import { BoundedHttpError, createBoundedOpenAiHttpTransport, isTransportDrained } from "#/intel/llm/openai-compatible-http"
 
 const baseUrl = "https://fixture.example/v1"
 const body: OpenAiChatRequest = { model: "fixture-model", max_tokens: 80, messages: [{ role: "system", content: "fixture-system" }, { role: "user", content: "fixture-user" }] }
@@ -99,16 +99,37 @@ describe("explicit bounded chat HTTP transport (injected fetch, zero network)", 
   })
 
   it("cancels fetch on deadline, without a second attempt", async () => {
-    let hits = 0
-    let signal: AbortSignal | null | undefined
-    const client = transport(async (_url, init) => {
-      hits++
-      signal = init?.signal
-      return new Promise<Response>(() => {})
-    }, { timeoutMs: 10 })
-    await expect(client.chat(baseUrl, "fixture", body)).rejects.toMatchObject({ code: "llm_timeout_unknown" })
-    expect(hits).toBe(1)
-    expect(signal?.aborted).toBe(true)
+    vi.useFakeTimers()
+    try {
+      let hits = 0
+      let signal: AbortSignal | null | undefined
+      let releaseFetch!: (response: Response) => void
+      const client = transport(async (_url, init) => {
+        hits++
+        signal = init?.signal
+        return new Promise<Response>((resolve) => {
+          releaseFetch = resolve
+        })
+      }, { timeoutMs: 10 })
+      let settled = false
+      const pending = client.chat(baseUrl, "fixture", body)
+      void pending.then(() => {
+        settled = true
+      }, () => {
+        settled = true
+      })
+      await vi.advanceTimersByTimeAsync(11)
+      expect(hits).toBe(1)
+      expect(signal?.aborted).toBe(true)
+      expect(settled).toBe(false)
+      expect(client.isDrained()).toBe(false)
+      // A deliberately uncooperative fake fetch must keep the owner blocked until it settles.
+      releaseFetch(fakeResponse(reply()))
+      await expect(pending).rejects.toMatchObject({ code: "llm_timeout_unknown", transportDrained: true })
+      expect(client.isDrained()).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("cancels response reading on caller abort", async () => {
@@ -134,6 +155,56 @@ describe("explicit bounded chat HTTP transport (injected fetch, zero network)", 
       return fakeResponse(reply())
     }).chat(baseUrl, "fixture", body, { signal: controller.signal })).rejects.toMatchObject({ code: "llm_cancelled_unknown" })
     expect(hits).toBe(0)
+  })
+
+  it("forwards the client signal and awaits delayed reader cancellation before returning", async () => {
+    let releaseCancel!: () => void
+    let cancellationStarted = false
+    const stream = new ReadableStream<Uint8Array>({ cancel() {
+      cancellationStarted = true
+      return new Promise<void>((resolve) => {
+        releaseCancel = resolve
+      })
+    } })
+    const external = new AbortController()
+    const wire = transport(async () => new Response(stream))
+    const client = createOpenAiCompatibleClient({ baseUrl, apiKey: "fixture", transport: wire })
+    let settled = false
+    const pending = client.chat(body, { signal: external.signal })
+    void pending.then(() => {
+      settled = true
+    }, () => {
+      settled = true
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    external.abort()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(cancellationStarted).toBe(true)
+    expect(settled).toBe(false)
+    expect(isTransportDrained(wire)).toBe(false)
+    releaseCancel()
+    await expect(pending).rejects.toMatchObject({ code: "llm_cancelled_unknown", transportDrained: true })
+    expect(isTransportDrained(wire)).toBe(true)
+  })
+
+  it("marks cleanup failures unsafe instead of releasing a possibly active owner", async () => {
+    const stream = new ReadableStream<Uint8Array>({ cancel() {
+      throw new Error("sensitive-cleanup-failure")
+    } })
+    const external = new AbortController()
+    const wire = transport(async () => new Response(stream))
+    const pending = wire.chat(baseUrl, "fixture", body, { signal: external.signal })
+    await Promise.resolve()
+    await Promise.resolve()
+    external.abort()
+    await expect(pending).rejects.toMatchObject({ code: "llm_cleanup_incomplete", message: "llm_cleanup_incomplete", transportDrained: false })
+    expect(isTransportDrained(wire)).toBe(false)
+    expect(isTransportDrained({ chat: wire.chat, embeddings: wire.embeddings })).toBe(false)
+    expect(isTransportDrained({ ...wire, isDrained: () => {
+      throw new Error("fixture-marker-failure")
+    } })).toBe(false)
   })
 
   it("uses fixed redacted errors for all uncertain statuses and transport failures", async () => {

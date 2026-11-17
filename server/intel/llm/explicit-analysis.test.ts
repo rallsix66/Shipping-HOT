@@ -92,6 +92,37 @@ async function planned(h: Awaited<ReturnType<typeof setup>>): Promise<ExplicitAn
 }
 
 describe("explicit fixture execution contract", () => {
+  it("pins the HTTP response/model policy in the plan and forwards caller cancellation through the client", async () => {
+    const h = await setup()
+    const plan = await planned(h)
+    expect(plan.httpPolicy).toEqual({ maxResponseBytes: 256 * 1024, timeoutMs: 30_000, modelRule: "exact", redirect: "error" })
+    const changed = await prepareExplicitAnalysis({ ...h.base, limits: { maxEstimatedCost: 1, maxResponseBytes: 128 * 1024 } })
+    if (!changed.ok) throw new Error(changed.reason)
+    expect(changed.plan.fingerprint).not.toBe(plan.fingerprint)
+    expect(changed.plan.requests.map(request => request.logicalKey)).toEqual(plan.requests.map(request => request.logicalKey))
+    const controller = new AbortController()
+    const transport: OpenAiCompatibleTransport = { ...h.transport, chat: async (base, key, request, options) => {
+      expect(options?.signal).toBe(controller.signal)
+      const response = await h.transport.chat(base, key, request, options)
+      controller.abort()
+      return response
+    } }
+    const result = await executeExplicitAnalysis({ ...h.base, plan, transport, secretStore: h.secretStore, runId: "cancel-after-first", isFixture: true, signal: controller.signal, enablePolicyAuto: true })
+    expect(result).toHaveProperty("analyze.ok", false)
+    expect(result).toHaveProperty("policySkippedReason", "execution_cancelled")
+    expect(h.inputs).toHaveLength(1)
+    expect(h.native.prepare("SELECT COUNT(*) n FROM policy_record").get()).toEqual({ n: 0 })
+  })
+
+  it("rejects an already-cancelled execution before creating any paid attempt", async () => {
+    const h = await setup()
+    const plan = await planned(h)
+    const controller = new AbortController()
+    controller.abort()
+    expect(await executeExplicitAnalysis({ ...h.base, plan, transport: h.transport, secretStore: h.secretStore, runId: "already-cancelled", isFixture: true, signal: controller.signal })).toMatchObject({ ok: false, code: "execution_cancelled" })
+    expect(h.inputs).toHaveLength(0)
+    expect(h.native.prepare("SELECT COUNT(*) n FROM paid_receipt_attempt").get()).toEqual({ n: 0 })
+  })
   it("plans five stable identities without writes and sends only authorized excerpts, then reads persistent output", async () => {
     const h = await setup()
     const before = h.native.prepare("SELECT total_changes() n").get()

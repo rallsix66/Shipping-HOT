@@ -42,6 +42,8 @@ export interface OpenAiEmbeddingResponse {
 export interface OpenAiCompatibleTransport {
   chat: (baseUrl: string, apiKey: string, body: OpenAiChatRequest, options?: OpenAiTransportCallOptions) => Promise<OpenAiChatResponse>
   embeddings: (baseUrl: string, apiKey: string, body: OpenAiEmbeddingRequest) => Promise<OpenAiEmbeddingResponse>
+  /** Local fetch/body work has settled; absence is not proof that an external transport drained. */
+  isDrained?: () => boolean
 }
 
 export interface OpenAiCompatibleClientOptions {
@@ -52,8 +54,8 @@ export interface OpenAiCompatibleClientOptions {
 
 export function createOpenAiCompatibleClient(options: OpenAiCompatibleClientOptions) {
   return {
-    async chat(body: OpenAiChatRequest): Promise<OpenAiChatResponse> {
-      return options.transport.chat(options.baseUrl, options.apiKey, body)
+    async chat(body: OpenAiChatRequest, callOptions?: OpenAiTransportCallOptions): Promise<OpenAiChatResponse> {
+      return options.transport.chat(options.baseUrl, options.apiKey, body, callOptions)
     },
     async embeddings(body: OpenAiEmbeddingRequest): Promise<OpenAiEmbeddingResponse> {
       return options.transport.embeddings(options.baseUrl, options.apiKey, body)

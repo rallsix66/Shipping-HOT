@@ -86,11 +86,12 @@ function makePlan(fixture: Fixture): ExplicitAnalysisPlan {
     readableScope: "full_text",
     readableHash: "fixture-readable-hash",
     bindingFingerprint: "fixture-binding-hash",
-    limits: { maxInputTokens: 1000, prefilterMaxTokens: 256, extractMaxTokens: 2048, severityMaxTokens: 256, maxExtractBytes: 8192, maxEstimatedCost: 3, timeoutMs: 1000 },
+    limits: { maxInputTokens: 1000, prefilterMaxTokens: 256, extractMaxTokens: 2048, severityMaxTokens: 256, maxExtractBytes: 8192, maxEstimatedCost: 3, timeoutMs: 1000, maxResponseBytes: 256 * 1024 },
     requests: [descriptor("prefilter", 1, "fixture-key-prefilter"), descriptor("extract", 1, "fixture-key-extract"), descriptor("severity", 1, "fixture-key-score1"), descriptor("severity", 2, "fixture-key-score2")],
     currency: "USD",
     worstCaseCost: 2,
     maximumRequests: 5,
+    httpPolicy: { maxResponseBytes: 256 * 1024, timeoutMs: 1000, modelRule: "exact", redirect: "error" },
   }
 }
 

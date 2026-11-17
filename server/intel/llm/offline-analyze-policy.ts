@@ -126,7 +126,9 @@ export async function runOfflineAnalyzeThenPolicy(
   input: OfflineAnalyzePolicyInput,
 ): Promise<OfflineAnalyzePolicyResult> {
   const analyze = await runOfflineAnalyze(input)
-  const decision = decidePolicyApplyAfterAnalyze(input.enablePolicyAuto, analyze)
+  const decision = input.explicit && input.signal?.aborted
+    ? { apply: false as const, reason: "execution_cancelled" }
+    : decidePolicyApplyAfterAnalyze(input.enablePolicyAuto, analyze)
   if (!decision.apply) {
     return {
       analyze,

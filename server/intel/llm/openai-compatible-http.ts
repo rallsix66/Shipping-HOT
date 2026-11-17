@@ -14,11 +14,12 @@ export type BoundedHttpErrorCode =
   | "llm_timeout_unknown"
   | "llm_cancelled_unknown"
   | "llm_network_unknown"
+  | "llm_cleanup_incomplete"
   | "llm_embeddings_unavailable"
 
 /** Fixed public code only. Response bodies, headers, endpoints and credentials never enter errors. */
 export class BoundedHttpError extends Error {
-  constructor(readonly code: BoundedHttpErrorCode) {
+  constructor(readonly code: BoundedHttpErrorCode, readonly transportDrained = true) {
     super(code)
     this.name = "BoundedHttpError"
   }
@@ -29,6 +30,17 @@ export interface BoundedOpenAiHttpOptions {
   fetch: typeof globalThis.fetch
   timeoutMs: number
   maxResponseBytes: number
+}
+
+export type DrainedOpenAiHttpTransport = OpenAiCompatibleTransport & { isDrained: () => boolean }
+
+/** A missing marker must never release an owner for a supposedly real external call. */
+export function isTransportDrained(transport: OpenAiCompatibleTransport): boolean {
+  try {
+    return transport.isDrained?.() === true
+  } catch {
+    return false
+  }
 }
 
 function endpoint(base: string): string {
@@ -74,7 +86,7 @@ function validatedResponse(raw: unknown, model: string, maxTokens: number): Open
   return result
 }
 
-export function createBoundedOpenAiHttpTransport(options: BoundedOpenAiHttpOptions): OpenAiCompatibleTransport {
+export function createBoundedOpenAiHttpTransport(options: BoundedOpenAiHttpOptions): DrainedOpenAiHttpTransport {
   const pinnedEndpoint = endpoint(options.baseUrl)
   if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 300_000
     || !Number.isSafeInteger(options.maxResponseBytes) || options.maxResponseBytes < 1 || options.maxResponseBytes > 4 * 1024 * 1024
@@ -82,7 +94,10 @@ export function createBoundedOpenAiHttpTransport(options: BoundedOpenAiHttpOptio
     throw new BoundedHttpError("llm_request_invalid")
   }
   const { fetch: sendFetch, timeoutMs, maxResponseBytes } = options
+  let activeRequests = 0
+  let unsafeCleanup = false
   return {
+    isDrained: () => activeRequests === 0 && !unsafeCleanup,
     async chat(baseUrl, apiKey, body, callOptions) {
       if (endpoint(baseUrl) !== pinnedEndpoint) throw new BoundedHttpError("llm_endpoint_mismatch")
       if (!apiKey || typeof body.model !== "string" || !body.model || !Array.isArray(body.messages) || !body.messages.length
@@ -93,6 +108,8 @@ export function createBoundedOpenAiHttpTransport(options: BoundedOpenAiHttpOptio
       const requestedModel = body.model
       const outputLimit = body.max_tokens!
       const requestBody = JSON.stringify(body)
+      activeRequests++
+      let cleanupFailed = false
       const controller = new AbortController()
       let timedOut = false
       const cancel = () => controller.abort()
@@ -114,19 +131,42 @@ export function createBoundedOpenAiHttpTransport(options: BoundedOpenAiHttpOptio
           redirect: "error",
           signal: controller.signal,
         })
-        // Redirects and all non-2xx outcomes need provider-specific proof before anyone may call them unpaid.
-        if (!response.ok || response.redirected) throw new BoundedHttpError("llm_http_unknown")
-        const declaredLength = response.headers.get("content-length")
-        if (declaredLength && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxResponseBytes)) {
-          throw new BoundedHttpError("llm_response_oversize")
+        let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+        try {
+          reader = response.body?.getReader()
+        } catch {
+          cleanupFailed = true
+          throw new BoundedHttpError("llm_cleanup_incomplete", false)
         }
-        if (!response.body) throw new BoundedHttpError("llm_response_unverifiable")
-        const reader = response.body.getReader()
-        const cancelReader = () => void reader.cancel().catch(() => undefined)
+        let readerTerminal = false
+        const readerClosed = reader?.closed.then(() => {
+          readerTerminal = true
+        }, () => {
+          readerTerminal = true
+        })
+        let cancelWork: Promise<void> | undefined
+        const cancelReader = () => {
+          if (!reader || readerTerminal || cancelWork) return
+          try {
+            cancelWork = reader.cancel().catch(() => {
+              cleanupFailed = true
+            })
+          } catch {
+            cleanupFailed = true
+          }
+        }
         controller.signal.addEventListener("abort", cancelReader, { once: true })
         const chunks: Uint8Array[] = []
         let length = 0
         try {
+          if (controller.signal.aborted) throw new BoundedHttpError(timedOut ? "llm_timeout_unknown" : "llm_cancelled_unknown")
+          // Redirects and all non-2xx outcomes need provider-specific proof before anyone may call them unpaid.
+          if (!response.ok || response.redirected) throw new BoundedHttpError("llm_http_unknown")
+          const declaredLength = response.headers.get("content-length")
+          if (declaredLength && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxResponseBytes)) {
+            throw new BoundedHttpError("llm_response_oversize")
+          }
+          if (!reader) throw new BoundedHttpError("llm_response_unverifiable")
           while (true) {
             const next = await reader.read()
             if (next.done) break
@@ -136,8 +176,16 @@ export function createBoundedOpenAiHttpTransport(options: BoundedOpenAiHttpOptio
           }
         } finally {
           controller.signal.removeEventListener("abort", cancelReader)
-          void reader.cancel().catch(() => undefined)
-          reader.releaseLock()
+          cancelReader()
+          // Never return to the owner while fetch/reader cancellation is still pending.
+          // A fetch or stream that ignores cancellation intentionally keeps this promise blocked.
+          await cancelWork
+          await readerClosed
+          try {
+            reader?.releaseLock()
+          } catch {
+            cleanupFailed = true
+          }
         }
         const bytes = new Uint8Array(length)
         let offset = 0
@@ -153,16 +201,35 @@ export function createBoundedOpenAiHttpTransport(options: BoundedOpenAiHttpOptio
         }
         return validatedResponse(raw, requestedModel, outputLimit)
       }
+      const work = send()
+      let failed = false
+      let failure: unknown
+      let result: OpenAiChatResponse | undefined
       try {
-        return await Promise.race([send(), abortPromise])
+        result = await Promise.race([work, abortPromise])
       } catch (error) {
-        if (error instanceof BoundedHttpError) throw error
-        throw new BoundedHttpError(controller.signal.aborted ? timedOut ? "llm_timeout_unknown" : "llm_cancelled_unknown" : "llm_network_unknown")
+        failed = true
+        failure = error
       } finally {
         clearTimeout(timer)
         callOptions?.signal?.removeEventListener("abort", cancel)
         controller.abort()
+        // Race only chooses a reason. It does not release the call before local work settles.
+        // A pending Promise alone does not keep a CLI alive. Retain a local handle until drain,
+        // so an uncooperative fetch cannot turn an unfinished operation into a natural exit(0).
+        const drainHold = setInterval(() => undefined, 1000)
+        try {
+          await work.catch(() => undefined)
+        } finally {
+          clearInterval(drainHold)
+        }
+        unsafeCleanup ||= cleanupFailed
+        activeRequests--
       }
+      if (cleanupFailed) throw new BoundedHttpError("llm_cleanup_incomplete", false)
+      if (failure instanceof BoundedHttpError) throw failure
+      if (failed) throw new BoundedHttpError(timedOut ? "llm_timeout_unknown" : callOptions?.signal?.aborted ? "llm_cancelled_unknown" : "llm_network_unknown")
+      return result!
     },
     async embeddings() {
       throw new BoundedHttpError("llm_embeddings_unavailable")

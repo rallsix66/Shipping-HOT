@@ -17,7 +17,7 @@ import { type PaidBudgetCode, decidePaidBudget, paidBudgetWindow } from "#/servi
 import { SharedBudgetGateError, type SharedLlmBudgetGate, assertSharedLlmBudgetInTransaction } from "#/intel/llm/shared-budget"
 import type { PaidClaimBudgetConfig } from "#/services/shared-llm-budget-settings"
 
-export type PaidGateCode = `paid_${PaidBudgetCode}` | "paid_secret_missing" | "paid_capability_disabled" | "paid_budget_currency_mismatch" | "paid_budget_currency_mixed" | "paid_budget_currency_unknown" | "paid_budget_scope_invalid"
+export type PaidGateCode = `paid_${PaidBudgetCode}` | "paid_secret_missing" | "paid_capability_disabled" | "paid_budget_currency_mismatch" | "paid_budget_currency_mixed" | "paid_budget_currency_unknown" | "paid_budget_scope_invalid" | "paid_cancelled_before_send"
 
 /** No request was sent: budget or credential gate. */
 export class PaidGateError extends Error {
@@ -120,6 +120,12 @@ export interface PaidRequestContext {
   now?: () => Date
   /** Optional deadline for the call; hitting it after sending leaves the outcome unknown. */
   timeoutMs?: number
+  /** Explicit calls pass one execution signal through to the transport. */
+  signal?: AbortSignal
+  /** The explicit bounded transport owns its deadline and must fully drain before this returns. */
+  awaitProviderSettlement?: boolean
+  /** Fixed codes only; the owner must remain when local cleanup or durable accounting is incomplete. */
+  onUnsafeShutdown?: (code: string) => void
   /** Explicit analysis uses false. Default preserves existing callers' retry contract. */
   retryFailed?: boolean
   /**
@@ -314,13 +320,23 @@ class Timeout extends Error {}
  * Runs a paid request at most once per logical key and returns its raw response.
  * The caller parses the response and commits business results, then calls completeReceipt.
  */
-export async function paidRequest(ctx: PaidRequestContext, req: ReceiptRequest, call: (apiKey: string) => Promise<CallOutcome>): Promise<ReceiptResult> {
+export async function paidRequest(ctx: PaidRequestContext, req: ReceiptRequest, call: (apiKey: string, options?: { signal?: AbortSignal }) => Promise<CallOutcome>): Promise<ReceiptResult> {
   if (!validCost(req.estimatedCost)) throw new PaidCostError(`estimatedCost must be a finite, non-negative number (got ${String(req.estimatedCost)})`)
+  const assertNotCancelled = () => {
+    if (ctx.signal?.aborted) throw new PaidGateError("paid_cancelled_before_send")
+  }
+  const unsafeShutdown = (code: string) => {
+    try {
+      ctx.onUnsafeShutdown?.(code)
+    } catch { /* Preserve the durable failure classification. */ }
+  }
+  assertNotCancelled()
   const clock = ctx.now ?? (() => new Date())
   const logicalKey = logicalKeyFor(req)
   const apiKey = (await ctx.secretStore.get(req.providerId))?.trim()
 
   const claimed: Claim = await immediate(ctx.db, async () => {
+    assertNotCancelled()
     const now = clock()
     const nowIso = now.toISOString()
     // Claim-time authority: re-resolve pool/sub-limit/enabled inside the same BEGIN IMMEDIATE
@@ -342,12 +358,14 @@ export async function paidRequest(ctx: PaidRequestContext, req: ReceiptRequest, 
       if (ctx.retryFailed === false) throw new ReceiptFailedRetryError(existing.id, existing.attempt_id)
       if (!apiKey) throw new PaidGateError("paid_secret_missing")
       await checkBudget(ctx, req, now, claimConfig)
+      assertNotCancelled()
       await ctx.db.prepare("UPDATE paid_receipt SET status = 'pending', attempts = attempts + 1, error = NULL, updated_at = ? WHERE id = ?").run(nowIso, existing.id)
       const { attempts } = await ctx.db.prepare("SELECT attempts FROM paid_receipt WHERE id = ?").get(existing.id) as { attempts: number }
       return { kind: "call", id: existing.id, attemptId: await startAttempt(ctx.db, existing.id, attempts, req, nowIso) }
     }
     if (!apiKey) throw new PaidGateError("paid_secret_missing")
     await checkBudget(ctx, req, now, claimConfig)
+    assertNotCancelled()
     const id = randomUUID()
     await ctx.db.prepare(`
       INSERT INTO paid_receipt (id, logical_key, provider_id, capability, model, purpose, subject, status, request, estimated_cost, currency, attempts, created_at, updated_at)
@@ -364,8 +382,10 @@ export async function paidRequest(ctx: PaidRequestContext, req: ReceiptRequest, 
   const started = clock().getTime()
   let outcome: CallOutcome
   try {
-    outcome = await withTimeout(call(apiKey!), ctx.timeoutMs)
+    const pending = call(apiKey!, { signal: ctx.signal })
+    outcome = ctx.awaitProviderSettlement ? await pending : await withTimeout(pending, ctx.timeoutMs)
   } catch (error) {
+    if (error && typeof error === "object" && "transportDrained" in error && error.transportDrained === false) unsafeShutdown("paid_transport_cleanup_incomplete")
     const rejected = error instanceof ProviderRejectedError
     const status = rejected ? "failed" : "unknown"
     // "unknown": the request may have reached the provider (timeout, reset): never re-send automatically.
@@ -378,6 +398,7 @@ export async function paidRequest(ctx: PaidRequestContext, req: ReceiptRequest, 
         }
       })
     } catch {
+      unsafeShutdown("paid_receipt_persist_failed")
       throw new ReceiptUnknownError(receiptId, "paid_receipt_persist_failed", attemptId)
     }
     if (rejected) {
@@ -433,6 +454,7 @@ export async function paidRequest(ctx: PaidRequestContext, req: ReceiptRequest, 
     })
   } catch {
     // The response may have been billed. A rolled-back/unavailable store is never an unpaid rejection.
+    unsafeShutdown("paid_receipt_persist_failed")
     throw new ReceiptUnknownError(receiptId, "paid_receipt_persist_failed", attemptId)
   }
   return { receiptId, response: outcome.response ?? null, reused: false }

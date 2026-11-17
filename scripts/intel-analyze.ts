@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-/** Explicit fixture-only CLI. Real material admission and external execution remain disabled. */
+/** Explicit isolated CLI. Real mode requires separately reviewed admission and exact execution anchors. */
+import { randomUUID } from "node:crypto"
 import { appendFile, mkdir, readFile, realpath, unlink, writeFile } from "node:fs/promises"
 import { dirname, isAbsolute, relative, resolve } from "node:path"
 import process from "node:process"
@@ -10,6 +11,7 @@ import { IntelRepository } from "../server/database/intel"
 import { IntelAnalysisRepository } from "../server/database/intel-analysis"
 import { FileSecretStore } from "../server/secrets/file-secret-store"
 import { createExplicitEvidenceAuthorizer, evidenceFileHash } from "../server/intel/llm/explicit-evidence"
+import { checkReviewedRealExecution, createReviewedRealEvidenceAuthorizer, getApprovedRealAdmission } from "../server/intel/llm/explicit-real-evidence"
 import { executeExplicitAnalysis, prepareExplicitAnalysis } from "../server/intel/llm/explicit-analysis"
 import type { ExplicitAnalysisPlan } from "../server/intel/llm/explicit-analysis"
 import { readExplicitAnalysisResult } from "../server/intel/llm/explicit-analysis-readback"
@@ -17,6 +19,7 @@ import { EXPLICIT_FIXTURE_NOW } from "../server/intel/llm/explicit-analysis-fixt
 import { retryPolicyApplyFromExactRun } from "../server/intel/llm/offline-analyze-policy"
 import { ProviderRejectedError } from "../server/intel/llm/receipts"
 import type { OpenAiCompatibleTransport } from "../server/intel/llm/openai-compatible"
+import { createBoundedOpenAiHttpTransport } from "../server/intel/llm/openai-compatible-http"
 import { EXTRACT_PROMPT, PREFILTER_PROMPT } from "../server/intel/industry/prompts"
 
 export const EXPLICIT_CLI_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)))
@@ -25,7 +28,7 @@ const fixtureNow = () => new Date(EXPLICIT_FIXTURE_NOW)
 
 interface FixtureMarker {
   schema: string
-  fixture: boolean
+  fixture: true
   database: string
   itemId: string
   versionId: string
@@ -38,12 +41,26 @@ interface FixtureMarker {
   scenario: string
 }
 
+interface RealMarker {
+  schema: "shipping-hot-explicit-real-environment-v1"
+  fixture: false
+  database: "analysis.sqlite3"
+  itemId: string
+  versionId: string
+  contentHash: string
+  bundleFile: "evidence.json"
+  bundleSha256: string
+  approvalId: string
+  secretFile: "provider-secrets.json"
+}
+
 interface ExecutionEnvelope {
   schema: "shipping-hot-explicit-execution-v1"
   executionId: string
   markerHash: string
   currency: string
   plan: ExplicitAnalysisPlan
+  mode?: "fixture" | "real"
 }
 
 function childOf(root: string, target: string): boolean {
@@ -76,7 +93,7 @@ function parseArgs(args: string[]) {
       values.set(key, "true")
       continue
     }
-    if (!["--directory", "--execution-id", "--max-cost", "--currency"].includes(key) || values.has(key) || !args[index + 1] || args[index + 1]!.startsWith("--")) throw new Error("invalid_cli_arguments")
+    if (!["--directory", "--execution-id", "--max-cost", "--currency", "--mode"].includes(key) || values.has(key) || !args[index + 1] || args[index + 1]!.startsWith("--")) throw new Error("invalid_cli_arguments")
     values.set(key, args[++index]!)
   }
   const executionId = values.get("--execution-id") ?? ""
@@ -84,7 +101,9 @@ function parseArgs(args: string[]) {
   if (!values.get("--directory")) throw new Error("isolated_fixture_directory_required")
   if (command !== "execute" && values.has("--policy-only")) throw new Error("policy_only_requires_execute")
   if (command !== "plan" && (values.has("--max-cost") || values.has("--currency"))) throw new Error("execution_limits_belong_to_plan")
-  return { command, values, executionId }
+  const mode = values.get("--mode") ?? "fixture"
+  if (mode !== "fixture" && mode !== "real") throw new Error("invalid_cli_mode")
+  return { command, values, executionId, mode: mode as "fixture" | "real" }
 }
 
 async function jsonFile(path: string): Promise<unknown> {
@@ -107,6 +126,28 @@ async function readFixtureMarker(directory: string): Promise<{ marker: FixtureMa
     if (!childOf(await realpath(directory), await realpath(resolve(directory, file)))) throw new Error("fixture_environment_invalid")
   }
   return { marker, hash: evidenceFileHash(bytes) }
+}
+
+async function readRealMarker(directory: string): Promise<{ marker: RealMarker, hash: string }> {
+  const bytes = await readFile(resolve(directory, "real.json"))
+  if (bytes.length > 16384) throw new Error("real_environment_invalid")
+  const marker = JSON.parse(bytes.toString("utf8")) as RealMarker
+  if (marker.schema !== "shipping-hot-explicit-real-environment-v1" || marker.fixture !== false
+    || marker.database !== "analysis.sqlite3" || marker.bundleFile !== "evidence.json" || marker.secretFile !== "provider-secrets.json"
+    || typeof marker.approvalId !== "string" || !/^[\w:.-]{1,160}$/.test(marker.approvalId)
+    || ![marker.itemId, marker.versionId].every(value => typeof value === "string" && /^[\w:.-]{1,160}$/.test(value))
+    || !/^[a-f0-9]{64}$/.test(marker.contentHash) || !/^[a-f0-9]{64}$/.test(marker.bundleSha256)) {
+    throw new Error("real_environment_invalid")
+  }
+  // A manifest only locates isolated files. It cannot create either an admission or execution grant.
+  return { marker, hash: evidenceFileHash(bytes) }
+}
+
+async function assertRuntimeFilesIsolated(directory: string, marker: FixtureMarker | RealMarker, includeSecret = true): Promise<void> {
+  const root = await realpath(directory)
+  for (const file of [marker.database, marker.bundleFile, ...(includeSecret ? [marker.secretFile] : [])]) {
+    if (!childOf(root, await realpath(resolve(directory, file)))) throw new Error("isolated_runtime_file_required")
+  }
 }
 
 export function openExplicitFixtureDatabase(path: string, readonly: boolean) {
@@ -137,44 +178,66 @@ export function openExplicitFixtureDatabase(path: string, readonly: boolean) {
 function fixtureTransport(directory: string, executionId: string, scenario: string): OpenAiCompatibleTransport {
   let hits = 0
   let scores = 0
+  let active = 0
+  let cleanupFailed = false
   return {
-    async chat(_baseUrl, _key, body) {
-      hits++
-      await appendFile(resolve(directory, "fake-provider-ledger.jsonl"), `${JSON.stringify({ executionId, requestIndex: hits, body })}\n`, "utf8")
-      if (scenario === "failed") throw new ProviderRejectedError("fixture_unaccepted_unbilled", 429, false)
-      if (scenario === "unknown") throw new Error("fixture_network_unknown")
-      const system = body.messages[0]?.content
-      let content: string
-      let finishReason = "stop"
-      if (system === PREFILTER_PROMPT.text) {
-        content = JSON.stringify({ decision: scenario === "block" ? "BLOCK" : "PASS" })
-      } else if (system === EXTRACT_PROMPT.text) {
-        content = JSON.stringify({
-          eventType: scenario === "nonpolicy" ? "port_congestion" : "customs_rule",
-          countries: ["VN"],
-          ports: [],
-          cities: [],
-          chainStages: [],
-          namedEntity: null,
-          occurredAt: null,
-          effectiveFrom: "2026-11-17",
-          effectiveUntil: null,
-          numbers: {},
-          isOfficialStatement: true,
-          isFirstParty: true,
-          publisher: "Synthetic fixture publisher",
-          documentNumber: "FIXTURE-CLI-001",
-          status: "published",
-          platform: null,
-          dimensions: { impact: 6, scope: 6, urgency: 6, actionability: 6 },
-        })
-        if (scenario === "truncated") finishReason = "length"
-      } else {
-        scores++
-        const score = scenario === "tiebreak" ? [2, 10, 6][scores - 1] ?? 6 : 6
-        content = JSON.stringify({ dimensions: { impact: score, scope: score, urgency: score, actionability: score }, rumourOnly: false })
+    isDrained: () => active === 0 && !cleanupFailed,
+    async chat(_baseUrl, _key, body, options) {
+      active++
+      try {
+        hits++
+        await appendFile(resolve(directory, "fake-provider-ledger.jsonl"), `${JSON.stringify({ executionId, requestIndex: hits, body })}\n`, "utf8")
+        if (scenario === "cancel-drain") {
+          await new Promise<void>((resolveAbort) => {
+            if (options?.signal?.aborted) resolveAbort()
+            else options?.signal?.addEventListener("abort", () => resolveAbort(), { once: true })
+          })
+          await writeFile(resolve(directory, "fixture-draining.json"), JSON.stringify({ ownerPresentDuringDrain: await readFile(resolve(directory, "execute-owner.json")).then(() => true, () => false) }))
+          await new Promise(resolveDelay => setTimeout(resolveDelay, 100))
+          await writeFile(resolve(directory, "fixture-drained.json"), JSON.stringify({ drained: true }))
+          throw new Error("fixture_cancelled_after_drain")
+        }
+        if (scenario === "failed") throw new ProviderRejectedError("fixture_unaccepted_unbilled", 429, false)
+        if (scenario === "unknown") throw new Error("fixture_network_unknown")
+        if (scenario === "cleanup-failed") {
+          cleanupFailed = true
+          throw Object.assign(new Error("fixture_cleanup_incomplete"), { transportDrained: false })
+        }
+        const system = body.messages[0]?.content
+        let content: string
+        let finishReason = "stop"
+        if (system === PREFILTER_PROMPT.text) {
+          content = JSON.stringify({ decision: scenario === "block" ? "BLOCK" : "PASS" })
+        } else if (system === EXTRACT_PROMPT.text) {
+          content = JSON.stringify({
+            eventType: scenario === "nonpolicy" ? "port_congestion" : "customs_rule",
+            countries: ["VN"],
+            ports: [],
+            cities: [],
+            chainStages: [],
+            namedEntity: null,
+            occurredAt: null,
+            effectiveFrom: "2026-11-17",
+            effectiveUntil: null,
+            numbers: {},
+            isOfficialStatement: true,
+            isFirstParty: true,
+            publisher: "Synthetic fixture publisher",
+            documentNumber: "FIXTURE-CLI-001",
+            status: "published",
+            platform: null,
+            dimensions: { impact: 6, scope: 6, urgency: 6, actionability: 6 },
+          })
+          if (scenario === "truncated") finishReason = "length"
+        } else {
+          scores++
+          const score = scenario === "tiebreak" ? [2, 10, 6][scores - 1] ?? 6 : 6
+          content = JSON.stringify({ dimensions: { impact: score, scope: score, urgency: score, actionability: score }, rumourOnly: false })
+        }
+        return { id: `fake-${executionId}-${hits}`, model: body.model, choices: [{ message: { role: "assistant", content }, finish_reason: finishReason }], usage: { prompt_tokens: 100, completion_tokens: 100, total_tokens: 200 } }
+      } finally {
+        active--
       }
-      return { id: `fake-${executionId}-${hits}`, model: body.model, choices: [{ message: { role: "assistant", content }, finish_reason: finishReason }], usage: { prompt_tokens: 100, completion_tokens: 100, total_tokens: 200 } }
     },
     async embeddings() {
       throw new Error("fixture_embeddings_not_allowed")
@@ -183,9 +246,14 @@ function fixtureTransport(directory: string, executionId: string, scenario: stri
 }
 
 export async function runExplicitAnalysisCli(args: string[]): Promise<unknown> {
-  const { command, values, executionId } = parseArgs(args)
+  const { command, values, executionId, mode } = parseArgs(args)
   const directory = await explicitRuntimeDirectory(values.get("--directory")!)
-  const { marker, hash: markerHash } = await readFixtureMarker(directory)
+  const { marker, hash: markerHash } = mode === "fixture" ? await readFixtureMarker(directory) : await readRealMarker(directory)
+  const clock = mode === "fixture" ? fixtureNow : () => new Date()
+  const isFixture = marker.fixture
+  const authorizeFor = (intelRepo: IntelRepository) => marker.fixture
+    ? createExplicitEvidenceAuthorizer({ mode: "fixture", intelRepo, bundlePath: resolve(directory, marker.bundleFile), bundleSha256: marker.bundleSha256, reviewPath: resolve(directory, marker.reviewFile), reviewSha256: marker.reviewSha256, now: clock })
+    : createReviewedRealEvidenceAuthorizer({ intelRepo, approvalId: marker.approvalId, bundlePath: resolve(directory, marker.bundleFile), bundleSha256: marker.bundleSha256, now: clock })
   const operationDirectory = resolve(directory, "operations")
   const planPath = resolve(operationDirectory, `${executionId}.plan.json`)
   const startedPath = resolve(operationDirectory, `${executionId}.started.json`)
@@ -194,15 +262,23 @@ export async function runExplicitAnalysisCli(args: string[]): Promise<unknown> {
   const show = async (envelope: ExecutionEnvelope) => {
     const { native, db } = openExplicitFixtureDatabase(databasePath, true)
     try {
+      const registered = marker.fixture ? null : getApprovedRealAdmission(marker.approvalId)
       return {
         ...await readExplicitAnalysisResult({ db, plan: envelope.plan, executionId }),
         evidenceReview: {
-          admission: "synthetic_fixture_only",
+          admission: marker.fixture ? "synthetic_fixture_only" : "not_revalidated_on_show",
           productionAuthorized: false,
           bundleFile: marker.bundleFile,
           bundleSha256: marker.bundleSha256,
-          reviewFile: marker.reviewFile,
-          reviewSha256: marker.reviewSha256,
+          ...(marker.fixture
+            ? { reviewFile: marker.reviewFile, reviewSha256: marker.reviewSha256 }
+            : {
+                approvalId: marker.approvalId,
+                recordRegistered: Boolean(registered),
+                permissionStatus: "not_revalidated_on_show",
+                externalDecisionRef: registered?.externalDecisionRef ?? null,
+                originalUseBasis: registered ? { summary: registered.originalUseBasis.summary, sha256: registered.originalUseBasis.sha256 } : null,
+              }),
         },
       }
     } finally {
@@ -211,18 +287,20 @@ export async function runExplicitAnalysisCli(args: string[]): Promise<unknown> {
   }
 
   if (command === "plan") {
+    if (!marker.fixture && !getApprovedRealAdmission(marker.approvalId)) return { ok: false, code: "real_evidence_admission_pending" }
+    await assertRuntimeFilesIsolated(directory, marker, false)
     const ceiling = Number(values.get("--max-cost"))
     const currency = values.get("--currency")
     if (!values.has("--max-cost") || !Number.isFinite(ceiling) || ceiling <= 0 || !["USD", "CNY"].includes(currency ?? "")) throw new Error("explicit_cost_and_currency_required")
     const { native, db } = openExplicitFixtureDatabase(databasePath, true)
     try {
       const intelRepo = new IntelRepository(db)
-      const authorize = createExplicitEvidenceAuthorizer({ mode: "fixture", intelRepo, bundlePath: resolve(directory, marker.bundleFile), bundleSha256: marker.bundleSha256, reviewPath: resolve(directory, marker.reviewFile), reviewSha256: marker.reviewSha256, now: fixtureNow })
-      const prepared = await prepareExplicitAnalysis({ db, intelRepo, itemId: marker.itemId, versionId: marker.versionId, authorize, limits: { maxEstimatedCost: ceiling }, now: fixtureNow })
+      const authorize = authorizeFor(intelRepo)
+      const prepared = await prepareExplicitAnalysis({ db, intelRepo, itemId: marker.itemId, versionId: marker.versionId, authorize, limits: { maxEstimatedCost: ceiling }, now: clock })
       if (!prepared.ok) return prepared
       if (prepared.plan.currency !== currency) return { ok: false, code: "budget_currency_mismatch" }
       if (prepared.plan.contentHash !== marker.contentHash) return { ok: false, code: "version_hash_mismatch" }
-      const envelope: ExecutionEnvelope = { schema: "shipping-hot-explicit-execution-v1", executionId, markerHash, currency, plan: prepared.plan }
+      const envelope: ExecutionEnvelope = { schema: "shipping-hot-explicit-execution-v1", executionId, markerHash, currency, plan: prepared.plan, mode }
       await mkdir(operationDirectory, { recursive: true })
       if (!childOf(await realpath(directory), await realpath(operationDirectory))) throw new Error("isolated_operation_directory_required")
       try {
@@ -231,7 +309,7 @@ export async function runExplicitAnalysisCli(args: string[]): Promise<unknown> {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
         if (JSON.stringify(await jsonFile(planPath)) !== JSON.stringify(envelope)) return { ok: false, code: "execution_plan_exists_use_new_id" }
       }
-      return { ok: true, executionId, fixtureOnly: true, plan: prepared.plan }
+      return { ok: true, executionId, fixtureOnly: isFixture, plan: prepared.plan }
     } finally {
       native.close()
     }
@@ -239,9 +317,27 @@ export async function runExplicitAnalysisCli(args: string[]): Promise<unknown> {
 
   if (!childOf(await realpath(directory), await realpath(operationDirectory))) throw new Error("isolated_operation_directory_required")
   const envelope = await jsonFile(planPath) as ExecutionEnvelope
-  if (envelope.schema !== "shipping-hot-explicit-execution-v1" || envelope.executionId !== executionId || envelope.markerHash !== markerHash) throw new Error("execution_environment_changed_replan")
-  if (command === "show") return await show(envelope)
+  if (envelope.schema !== "shipping-hot-explicit-execution-v1" || envelope.executionId !== executionId || envelope.markerHash !== markerHash || (envelope.mode ?? "fixture") !== mode) throw new Error("execution_environment_changed_replan")
+  if (command === "show") {
+    await assertRuntimeFilesIsolated(directory, marker, false)
+    return await show(envelope)
+  }
   const policyOnly = values.has("--policy-only")
+  if (!marker.fixture) {
+    if (policyOnly) {
+      const admission = getApprovedRealAdmission(marker.approvalId)
+      if (!admission) return { ok: false, code: "real_evidence_admission_pending" }
+      if (admission.itemId !== envelope.plan.itemId || admission.versionId !== envelope.plan.versionId
+        || admission.contentHash !== envelope.plan.contentHash || admission.bundleSha256 !== marker.bundleSha256) {
+        return { ok: false, code: "real_policy_recovery_material_mismatch" }
+      }
+    } else {
+      const approved = await checkReviewedRealExecution({ approvalId: marker.approvalId, executionId, plan: envelope.plan, now: clock })
+      if (!approved.ok) return approved
+      if (new Set(envelope.plan.requests.map(request => request.baseUrl)).size !== 1) return { ok: false, code: "real_single_endpoint_required" }
+    }
+    await assertRuntimeFilesIsolated(directory, marker, !policyOnly)
+  }
   if (!policyOnly) {
     try {
       await readFile(startedPath)
@@ -252,47 +348,78 @@ export async function runExplicitAnalysisCli(args: string[]): Promise<unknown> {
   }
 
   const ownerPath = resolve(directory, "execute-owner.json")
-  await writeFile(ownerPath, JSON.stringify({ executionId, fixtureOnly: true }), { encoding: "utf8", flag: "wx" }).catch(() => {
+  await writeFile(ownerPath, JSON.stringify({ executionId, fixtureOnly: isFixture }), { encoding: "utf8", flag: "wx" }).catch(() => {
     throw new Error("exclusive_execution_busy_or_recovery_required")
   })
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  process.on("SIGINT", cancel)
+  process.on("SIGTERM", cancel)
+  let releaseOwner = false
+  let unsafeShutdown = false
+  let transport: OpenAiCompatibleTransport | undefined
   try {
     const { native, db } = openExplicitFixtureDatabase(databasePath, false)
+    let completed: unknown
     try {
       const intelRepo = new IntelRepository(db)
       if (policyOnly) {
-        const policy = await retryPolicyApplyFromExactRun({ db, intelRepo, itemId: envelope.plan.itemId, versionId: envelope.plan.versionId, contentHash: envelope.plan.contentHash, runId: executionId, isFixture: true, enteredBy: "explicit-fixture-cli", now: fixtureNow })
-        return { policyOnly: true, policy, result: await readExplicitAnalysisResult({ db, plan: envelope.plan, executionId }) }
-      }
-      // Full stable plan/step identities exist before any receipt claim or fake-provider invocation.
-      await writeFile(startedPath, JSON.stringify({ executionId, fingerprint: envelope.plan.fingerprint, requests: envelope.plan.requests }), { encoding: "utf8", flag: "wx" })
-      const authorize = createExplicitEvidenceAuthorizer({ mode: "fixture", intelRepo, bundlePath: resolve(directory, marker.bundleFile), bundleSha256: marker.bundleSha256, reviewPath: resolve(directory, marker.reviewFile), reviewSha256: marker.reviewSha256, now: fixtureNow })
-      const analysisRepo = new IntelAnalysisRepository(db)
-      if (marker.scenario === "crash-after-receipt") {
-        analysisRepo.insert = async () => {
-          process.exit(86)
+        if (controller.signal.aborted) throw new Error("execution_cancelled_before_policy")
+        const policy = await retryPolicyApplyFromExactRun({ db, intelRepo, itemId: envelope.plan.itemId, versionId: envelope.plan.versionId, contentHash: envelope.plan.contentHash, runId: executionId, isFixture, enteredBy: isFixture ? "explicit-fixture-cli" : "explicit-reviewed-real-cli", now: clock })
+        completed = { policyOnly: true, policy, result: await readExplicitAnalysisResult({ db, plan: envelope.plan, executionId }) }
+      } else {
+        // All five stable identities are durable before any receipt claim or provider invocation.
+        await writeFile(startedPath, JSON.stringify({ executionId, fingerprint: envelope.plan.fingerprint, requests: envelope.plan.requests }), { encoding: "utf8", flag: "wx" })
+        const authorize = authorizeFor(intelRepo)
+        const analysisRepo = new IntelAnalysisRepository(db)
+        if (marker.fixture && marker.scenario === "crash-after-receipt") {
+          analysisRepo.insert = async () => {
+            process.exit(86)
+          }
         }
+        transport = marker.fixture
+          ? fixtureTransport(directory, executionId, marker.scenario)
+          : createBoundedOpenAiHttpTransport({ baseUrl: envelope.plan.requests[0]!.baseUrl, fetch: globalThis.fetch, timeoutMs: envelope.plan.httpPolicy.timeoutMs, maxResponseBytes: envelope.plan.httpPolicy.maxResponseBytes })
+        const result = await executeExplicitAnalysis({
+          db,
+          intelRepo,
+          analysisRepo,
+          plan: envelope.plan,
+          runId: executionId,
+          authorize,
+          isFixture,
+          now: clock,
+          signal: controller.signal,
+          onUnsafeShutdown: () => {
+            unsafeShutdown = true
+          },
+          secretStore: new FileSecretStore({ path: resolve(directory, marker.secretFile), environment: {} }),
+          transport,
+          enablePolicyAuto: true,
+        })
+        completed = { execution: result, result: await readExplicitAnalysisResult({ db, plan: envelope.plan, executionId }) }
       }
-      const result = await executeExplicitAnalysis({
-        db,
-        intelRepo,
-        analysisRepo,
-        plan: envelope.plan,
-        runId: executionId,
-        authorize,
-        isFixture: true,
-        now: fixtureNow,
-        secretStore: new FileSecretStore({ path: resolve(directory, marker.secretFile), environment: {} }),
-        transport: fixtureTransport(directory, executionId, marker.scenario),
-        enablePolicyAuto: true,
-      })
-      await writeFile(resultPath, JSON.stringify(result, null, 2), { encoding: "utf8", flag: "wx" })
-      return { execution: result, result: await readExplicitAnalysisResult({ db, plan: envelope.plan, executionId }) }
+      const readback = (completed as { result: Awaited<ReturnType<typeof readExplicitAnalysisResult>> }).result
+      if (transport && transport.isDrained?.() !== true) throw new Error("provider_cleanup_incomplete_owner_retained")
+      if (readback.receipts.some(receipt => receipt.status === "pending"
+        || receipt.attempts.some(attempt => attempt.status === "pending" || !attempt.usageRecorded)
+        || (receipt.ownership === "current_execution" && receipt.analysisMissing))) {
+        throw new Error("execution_terminal_state_unverified_owner_retained")
+      }
+      if (unsafeShutdown) throw new Error("execution_shutdown_unsafe_owner_retained")
+      const durablePath = policyOnly ? resolve(operationDirectory, `${executionId}.policy-${randomUUID()}.result.json`) : resultPath
+      await writeFile(durablePath, JSON.stringify(completed, null, 2), { encoding: "utf8", flag: "wx" })
     } finally {
       native.close()
     }
+    // No return/unlink until provider drain, terminal receipt+analysis readback, durable result and DB close.
+    releaseOwner = true
+    return completed
   } finally {
-    // Release only after the work drained. A killed process leaves its owner file for explicit review.
-    await unlink(ownerPath)
+    process.removeListener("SIGINT", cancel)
+    process.removeListener("SIGTERM", cancel)
+    // A killed process or any cleanup/persistence failure leaves the owner for explicit review.
+    if (releaseOwner) await unlink(ownerPath)
   }
 }
 

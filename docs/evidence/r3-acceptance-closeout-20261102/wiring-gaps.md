@@ -1,8 +1,12 @@
 # 零付费可完成的代码接线缺口与最小下一片 — 2026-11-02
 
+**2026-11-17 current follow-up:** [conditional real ingress and cancellation/drain are implemented for zero-paid offline review](../r3-real-ingress-20261117/README.md). Actual external material/spend registrations remain empty. The targeted Shekou archive is not an admitted exact Intel version; original AI-use basis and final payload are missing. MY-C01 remains a refusal control with no metadata-contract extension. Older “unwired” rows below retain their historical dates. R3 overall remains incomplete; S7 NOT_RUN.
+
 先交复核，**不直接扩范围**。需要真实模型/人工/费用的单项标 **BLOCKED**。
 
 **2026-11-17 current slice:** approved fixture-only local CLI `plan/execute/show` and explicit policy-only recovery are implemented and locally checked in a separate worktree. [Current contract/evidence](../r3-explicit-cli-20261117/README.md) supersede the older A3 entry's “no script” state only. There is still no production HTTP trigger, real evidence admission/issuer, real import, key/budget approval or external execution; A2 remains verification-only. The older rows below retain their original acceptance date.
+
+**2026-11-17 review update:** user relayed independent code/offline PASS at `51f5ad717dc5825fbabb4b78100c575f60686ee5`; [limited record](../r3-explicit-cli-20261117/review-acceptance.md). [Real-trial approval preparation](../r3-real-trial-preparation-20261117/README.md) is docs-only and pending review, including trusted real admission and end-to-end HTTP timeout/cancel wiring. R3 overall remains incomplete; S7 NOT_RUN is unchanged.
 
 **更新（A1 + A2 verifier）**：离线显式分析→政策编排已接线；retry 完整成功终态闸已补；生产仍未启用；A2 **只读 fail-closed 核验接口+夹具已实现**；**可信生产证据接入/颁发仍未完成**；RC tighten：无 license 返回、严格时间、persistence 收窄（`rc-tighten/`）。
 

@@ -1,6 +1,15 @@
-## 本机显式分析 CLI — 零付费实现交审（2026-11-17）
+## 真实接纳入口与取消收尾 — 零付费实现交审（2026-11-17）
 
-- 用户回传独立审查方向通过及修正合同后实施；范围仅代码、原创夹具、假 Provider 与离线验收。真实材料接纳/导入、密钥、预算和外呼仍待具体批准。**执行侧验证完成，当前实现待独立审查；不是 R3 整体 PASS。**
+- 从已独立审查通过的 `51f5ad717dc5825fbabb4b78100c575f60686ee5` 建立独立 `r3-real-ingress-20261117` 工作树 / `codex/shipping-hot-r3-real-ingress-20261117` 分支，承接上轮9项未提交文档，原副本保留。5173所用构建/运行库未操作或切换。
+- 实现单次包外审定记录适配器和显式 `--mode real` 合同；实际材料/执行批准登记仍为空，默认拒绝。绑定原使用依据、原文件与精确版本/actual payload/service；一项资讯分析用途映射四类步骤。A2仍只核验，MY-C01只作拒绝对照，不新增metadata合同，不包装私人剪藏。
+- 取消贯通CLI→pipeline→client→HTTP；HTTP等待fetch/reader取消和清理完成后才返回，receipt随后落终态。只有drain、回执/分析终态、结果文件及DBclose均成功才释放owner；未完成/落盘失败保留阻塞。最多5次、禁止付费重试、unknown保守占用、旧调用者约定不变；HTTP响应上限/超时/model规则进入plan指纹。
+- 定向找到[蛇口港运营通知摘录](evidence/r3-real-ingress-20261117/sample-shekou.md)的既有存档与精确hash，但仍缺送模依据和已存Feed/Intel精确版本；**当前没有合格可发送真实样本，不能提交真实执行审批**。港口资讯可以验分析/保存/重启读回，非政策不强求created；资格及最终payload、当前报价确定后再算五步费用，旧MY-C01金额不沿用。
+- 本轮仅原创合成资料/假Provider/fake-fetch测试，未导入真实材料、未读写真实密钥/预算、未调用真实模型或扩大抓取。专项、完整门禁及真实Neat Freak记录见[交审证据](evidence/r3-real-ingress-20261117/README.md)。执行侧实现交审不等于独立审查或R3整体PASS；**R3整体未通过、真实闭环未完成、S7 NOT_RUN**。按用户指示不重跑上轮无关浏览验收，不推送/合并/部署/R4/R5。
+- 本片门禁：全新frozen offline install（scripts启用）/build/typecheck/lint通过；完整Vitest **183 files / 2342 passed / 10 skipped / 0 failed**（相对已审SHA新增39测试）。HTTP集成取消4、外部依据19、real CLI拒绝4、CLI跨进程16等专项纳入全量。真实Neat Freak已执行；增量空白通过，历史origin/main堆叠仍4363处/372文件FAIL，未升级整个旧堆叠G状态。
+
+## 本机显式分析 CLI — 零付费实现限定通过；真实试跑准备历史（2026-11-17）
+
+- 用户回传独立审查通过，审查基准 **`51f5ad717dc5825fbabb4b78100c575f60686ee5`**。**本机 CLI 代码与零付费离线验收限定 PASS；R3 整体未通过。** 本结论不授予真实材料接纳/导入、密钥、预算或外呼权限。[限定审查记录](evidence/r3-explicit-cli-20261117/review-acceptance.md)。
 - 基线工作树 `r3-1-llm-registry-20261027` 分支/HEAD 核对为 `codex/shipping-hot-r3-1-llm-registry-20261027@781146e4e8302f092ffacc932247fde286ba16e7`、干净；在独立 `r3-explicit-analysis-20261117` 副本及 `codex/shipping-hot-r3-explicit-analysis-20261117` 分支开发。5173 原工作树/构建与 `.tmp/local-preview-r3` 未操作或切换。
 - 交付 `scripts/intel-analyze.ts` 的 plan/execute/show 和 execute --policy-only；独立 fixture 初始化；逐步实际 payload 范围、五步费用投影/输出限制、稳定请求身份、原子禁止 failed 重发、unknown 保守占用、回执先于 analysis 中断后的精确读回。A2 verifier 仍只核验；真实接纳始终拒绝。TMD/BMKG 官方预警移出 AI 候选，作业务分流零调用用例。
 - 复用既有分析/政策/SecretStore/共享预算/回执，无迁移、依赖、新服务、认证、HTTP 触发或后台启用。旧翻译和 Search/Fetch 错误分类回归已修；既有测试 spy 全局类型污染作等价赋值修正，不放宽网络守卫。
@@ -8,6 +17,7 @@
 - 空白检查：本轮相对明确批准的 `781146e4` 增量通过；整个历史 `origin/main...781146e4` 实测 exit 2、4363 处/372 文件既有空白问题，保留 FAIL，不改原始材料或 hash，不宣称整个旧堆叠 G 全绿。
 - 已执行真实 Neat Freak 完整路径和盘点；文档/架构/当前缺口入口同步，AGENTS 已核对无需扩写。安装 worktree hook 提示、既有打包/工具警告、Windows skip 均留证；临时材料、崩溃标记和工作树保留，未清场。真实效果/费用、真实材料闭环、R3 整体验收继续未完成；R4/R5、合并/部署与延后事项未执行。
 - [批准合同与可复制 CLI](design/r3-explicit-analysis-cli-contract.md) / [证据与待决](evidence/r3-explicit-cli-20261117/README.md) / [真实 Neat Freak](evidence/r3-explicit-cli-20261117/closeout.md)。
+- 后续仅完成零付费、只读材料/配置核查及[真实试跑审批包](evidence/r3-real-trial-preparation-20261117/README.md)，**方案待审，未实施真实入口**。现有 CLI 仍限夹具；真实证据接纳与 timeout/cancel 贯通尚需最小改动。预选 MY-C01 仅标题索引，无送模资格，且 A2 按 metadata-only/disallowed 拒绝；保留为零调用对照，推荐另选合格可读资讯样本。精确真实版本、当前模型/价格/预算仍缺，费用只作旧价what-if；本轮未导入真实正文、未打开保留库、未改密钥/预算、未外呼。**S7 NOT_RUN、R3 真实闭环未完成**；保留 5173，不推送/合并/部署或进入 R4/R5。
 
 ## A2 fail-closed 核验 RC tighten（无 license / 严格时间 / 素材范围）(2026-11-02)
 

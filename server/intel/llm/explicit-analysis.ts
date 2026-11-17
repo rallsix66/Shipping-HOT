@@ -85,6 +85,7 @@ export async function prepareExplicitAnalysis(input: PrepareExplicitAnalysisInpu
       }
     }
     if (limits.maxInputTokens > 1_000_000 || limits.maxExtractBytes > 65_536 || limits.timeoutMs > 120_000
+      || limits.maxResponseBytes > 4 * 1024 * 1024
       || [limits.prefilterMaxTokens, limits.extractMaxTokens, limits.severityMaxTokens].some(n => n > 8192)) {
       return { ok: false, code: "invalid_limits", reason: "execution limits exceed local contract bounds" }
     }
@@ -183,6 +184,7 @@ export async function prepareExplicitAnalysis(input: PrepareExplicitAnalysisInpu
       currency: prefilter.model.currency,
       worstCaseCost,
       maximumRequests: 5 as const,
+      httpPolicy: { maxResponseBytes: limits.maxResponseBytes, timeoutMs: limits.timeoutMs, modelRule: "exact" as const, redirect: "error" as const },
     }
     const fingerprint = contractHash(planCore)
     await assertPlanBudget(input, planCore.currency, worstCaseCost)
@@ -202,6 +204,7 @@ export interface ExecuteExplicitAnalysisInput extends Omit<AnalyzePipelineInput,
 }
 
 export async function executeExplicitAnalysis(input: ExecuteExplicitAnalysisInput): Promise<OfflineAnalyzePolicyResult | ExplicitAnalysisDenied> {
+  if (input.signal?.aborted) return { ok: false, code: "execution_cancelled", reason: "execution cancelled before any paid claim" }
   if (!/^[\w:.-]{1,160}$/.test(input.runId)) return { ok: false, code: "invalid_run_id", reason: "a persistent execution runId is required" }
   const prepared = await prepareExplicitAnalysis({ ...input, itemId: input.plan.itemId, versionId: input.plan.versionId, limits: input.plan.limits })
   if (!prepared.ok) return prepared

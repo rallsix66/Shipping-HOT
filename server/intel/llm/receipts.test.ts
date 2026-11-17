@@ -135,6 +135,71 @@ describe("migrations 024/025 (paid_receipt)", () => {
 })
 
 describe("paid receipts (fake caller, offline)", () => {
+  it("refuses an explicit cancellation before claiming, including after an awaited secret read", async () => {
+    const { db, native } = await setup()
+    const controller = new AbortController()
+    const fake = fakeCaller()
+    controller.abort()
+    await expect(paidRequest(context(db, { signal: controller.signal, awaitProviderSettlement: true, retryFailed: false }), request("cancelled-before-claim"), fake.call)).rejects.toMatchObject({ code: "paid_cancelled_before_send" })
+    const duringSecret = new AbortController()
+    const store = secrets()
+    store.get = async () => {
+      duringSecret.abort()
+      return "fixture-only"
+    }
+    await expect(paidRequest(context(db, { secretStore: store, signal: duringSecret.signal, awaitProviderSettlement: true, retryFailed: false }), request("cancelled-during-secret"), fake.call)).rejects.toMatchObject({ code: "paid_cancelled_before_send" })
+    expect(fake.state.hits).toBe(0)
+    expect(native.prepare("SELECT COUNT(*) c FROM paid_receipt").get()).toEqual({ c: 0 })
+  })
+
+  it("waits for the explicit transport to settle after cancellation instead of racing an outer timer", async () => {
+    const { db, native } = await setup()
+    const controller = new AbortController()
+    let release!: () => void
+    let markEntered!: () => void
+    const entered = new Promise<void>((resolve) => {
+      markEntered = resolve
+    })
+    let passedSignal: AbortSignal | undefined
+    let settled = false
+    const pending = paidRequest(context(db, { signal: controller.signal, awaitProviderSettlement: true, timeoutMs: 1, retryFailed: false }), request("await-drain", { estimatedCost: 0.2 }), async (_key, options) => {
+      passedSignal = options?.signal
+      await new Promise<void>((resolve) => {
+        release = resolve
+        markEntered()
+      })
+      throw new Error("fixture-cancel-drained")
+    })
+    void pending.then(() => {
+      settled = true
+    }, () => {
+      settled = true
+    })
+    await entered
+    controller.abort()
+    await new Promise(resolve => setTimeout(resolve, 5))
+    expect(passedSignal).toBe(controller.signal)
+    expect(settled).toBe(false)
+    expect(row(native, "await-drain")).toMatchObject({ status: "pending" })
+    release()
+    await expect(pending).rejects.toBeInstanceOf(ReceiptUnknownError)
+    expect(row(native, "await-drain")).toMatchObject({ status: "unknown" })
+    expect(usage(native).cost).toBeCloseTo(0.2)
+  })
+
+  it("notifies the explicit owner of unsafe transport cleanup while keeping unknown spend", async () => {
+    const { db, native } = await setup()
+    const reasons: string[] = []
+    await expect(paidRequest(context(db, { awaitProviderSettlement: true, retryFailed: false, onUnsafeShutdown: (code) => {
+      reasons.push(code)
+    } }), request("unsafe-cleanup"), async () => {
+      throw Object.assign(new Error("llm_cleanup_incomplete"), { transportDrained: false })
+    })).rejects.toBeInstanceOf(ReceiptUnknownError)
+    expect(reasons).toEqual(["paid_transport_cleanup_incomplete"])
+    expect(row(native, "unsafe-cleanup")).toMatchObject({ status: "unknown" })
+    expect(usage(native).cost).toBeCloseTo(0.01)
+  })
+
   it("explicit no-retry is atomic by logical key, including another execution id", async () => {
     const { db, native } = await setup()
     const fake = fakeCaller(() => {
@@ -211,10 +276,14 @@ describe("paid receipts (fake caller, offline)", () => {
     native.exec(`CREATE TRIGGER fixture_accounting_fault BEFORE UPDATE OF status ON paid_receipt
       WHEN NEW.status = 'received' BEGIN SELECT RAISE(ABORT, 'fixture-accounting-fault'); END`)
     const fake = fakeCaller()
-    const ctx = context(db, { retryFailed: false })
+    const unsafe: string[] = []
+    const ctx = context(db, { retryFailed: false, onUnsafeShutdown: (code) => {
+      unsafe.push(code)
+    } })
     const req = request("accounting-fault", { estimatedCost: 0.2 })
     const error = await paidRequest(ctx, req, fake.call).catch(error => error)
     expect(error).toBeInstanceOf(ReceiptUnknownError)
+    expect(unsafe).toEqual(["paid_receipt_persist_failed"])
     expect(error).toMatchObject({ receiptId: row(native, "accounting-fault")?.id, attemptId: attempts(native, "accounting-fault")[0].id, message: "paid_receipt_persist_failed" })
     expect(row(native, "accounting-fault")).toMatchObject({ status: "pending", estimated_cost: 0.2 })
     expect(usage(native).requests).toBe(0)

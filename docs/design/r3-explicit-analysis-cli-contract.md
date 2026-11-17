@@ -1,6 +1,10 @@
 # R3 explicit analysis CLI — approved offline contract
 
+Current follow-up: [real ingress and cancellation implementation](../evidence/r3-real-ingress-20261117/README.md) is authorized for zero-paid code and offline verification, pending independent review. Real-material and spending approval registrations are empty. MY-C01 remains a refusal control; no metadata model-use contract is added. The earlier approved fixture contract and `51f5ad7` acceptance below retain their original scope.
+
 Status: APPROVED for implementation and zero-paid offline acceptance (2026-11-17). Real material admission/import, credentials, budgets and external calls remain unapproved. R3 overall and its real end-to-end acceptance remain incomplete.
+
+Code/offline independent review: user relayed PASS at `51f5ad717dc5825fbabb4b78100c575f60686ee5` on 2026-11-17; [limited record](../evidence/r3-explicit-cli-20261117/review-acceptance.md). The earlier [real-trial preparation](../evidence/r3-real-trial-preparation-20261117/README.md) records the then-unwired state. The follow-up above implements conditional ingress/cancellation, but actual real admission/import, keys, budget and execution remain unapproved.
 
 ## Scope and ownership
 
