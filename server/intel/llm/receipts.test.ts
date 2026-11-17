@@ -16,6 +16,7 @@ import {
   type PaidRequestContext,
   ProviderRejectedError,
   ReceiptBusyError,
+  ReceiptFailedRetryError,
   type ReceiptRequest,
   ReceiptUnknownError,
   completeReceipt,
@@ -134,6 +135,96 @@ describe("migrations 024/025 (paid_receipt)", () => {
 })
 
 describe("paid receipts (fake caller, offline)", () => {
+  it("explicit no-retry is atomic by logical key, including another execution id", async () => {
+    const { db, native } = await setup()
+    const fake = fakeCaller(() => {
+      throw new ProviderRejectedError("fixture-unbilled", 429, true)
+    })
+    const req = request("no-retry", { requestSummary: { runId: "execution-A" } })
+    const ctx = context(db, { retryFailed: false })
+    const rejected = await paidRequest(ctx, req, fake.call).catch(error => error)
+    expect(rejected).toBeInstanceOf(ProviderRejectedError)
+    expect(rejected.receiptId).toBe(row(native, "no-retry")?.id)
+    expect(rejected.attemptId).toBe(attempts(native, "no-retry")[0].id)
+    const changedExecution = { ...req, requestSummary: { runId: "execution-B" } }
+    const results = await Promise.allSettled([
+      paidRequest(ctx, req, fake.call),
+      paidRequest(ctx, changedExecution, fake.call),
+    ])
+    for (const result of results) {
+      expect(result.status).toBe("rejected")
+      if (result.status === "rejected") expect(result.reason).toBeInstanceOf(ReceiptFailedRetryError)
+    }
+    expect(fake.state.hits).toBe(1)
+    expect(attempts(native, "no-retry")).toHaveLength(1)
+    expect(usage(native).cost).toBe(0)
+  })
+
+  it("preserves charged malformed output and forbids a new explicit attempt", async () => {
+    const { db, native } = await setup()
+    const fake = fakeCaller(() => ({ response: "invalid-business-output", usage: { tokensIn: 100, tokensOut: 20 }, cost: { amount: 0.12, currency: "USD", basis: "estimated" } }))
+    const ctx = context(db, { retryFailed: false })
+    const req = request("charged-malformed")
+    const result = await paidRequest(ctx, req, fake.call)
+    await rejectReceivedResponse(db, result.receiptId, "invalid_extract", T0)
+    await expect(paidRequest(ctx, req, fake.call)).rejects.toMatchObject({ code: "paid_failed_retry_disabled", receiptId: result.receiptId })
+    expect(fake.state.hits).toBe(1)
+    expect(row(native, "charged-malformed")).toMatchObject({ status: "failed", estimated_cost: 0.12, actual_cost: null })
+    expect(usage(native).cost).toBeCloseTo(0.12)
+    // Existing callers deliberately keep their old failed-retry contract.
+    await paidRequest(context(db), req, fake.call)
+    expect(fake.state.hits).toBe(2)
+    expect(usage(native).cost).toBeCloseTo(0.24)
+  })
+
+  it("associates unknown reset/timeout to the exact receipt and attempt without leaking errors", async () => {
+    const { db, native } = await setup()
+    const ctx = context(db, { retryFailed: false })
+    const failed = await paidRequest(ctx, request("linked-reset", { estimatedCost: 0.2 }), async () => {
+      throw new Error("sensitive-provider-value")
+    }).catch(error => error)
+    expect(failed).toBeInstanceOf(ReceiptUnknownError)
+    expect(failed).toMatchObject({ receiptId: row(native, "linked-reset")?.id, attemptId: attempts(native, "linked-reset")[0].id, message: "paid_request_unknown" })
+    expect(row(native, "linked-reset")).toMatchObject({ status: "unknown", estimated_cost: 0.2, error: "paid_request_unknown" })
+    const timeout = await paidRequest({ ...ctx, timeoutMs: 5 }, request("linked-timeout"), () => new Promise(() => {})).catch(error => error)
+    expect(timeout).toBeInstanceOf(ReceiptUnknownError)
+    expect(timeout.receiptId).toBe(row(native, "linked-timeout")?.id)
+    expect(timeout.attemptId).toBe(attempts(native, "linked-timeout")[0].id)
+    expect(usage(native).cost).toBeCloseTo(0.21)
+  })
+
+  it("preserves legacy network error types and metadata while linking the claimed attempt", async () => {
+    const { db, native } = await setup()
+    const original = Object.assign(new TypeError("fixture-network-reset"), { code: "ECONNRESET" })
+    const error = await paidRequest(context(db), request("legacy-network"), async () => {
+      throw original
+    }).catch(error => error)
+    expect(error).toBe(original)
+    expect(error).toBeInstanceOf(TypeError)
+    expect(error).toMatchObject({ message: "fixture-network-reset", code: "ECONNRESET", receiptId: row(native, "legacy-network")?.id, attemptId: attempts(native, "legacy-network")[0].id })
+    expect(row(native, "legacy-network")).toMatchObject({ status: "unknown", error: "fixture-network-reset" })
+    expect(usage(native).cost).toBeCloseTo(0.01)
+  })
+
+  it("keeps exact receipt identity and reservation when response accounting cannot commit", async () => {
+    const { db, native } = await setup()
+    native.exec(`CREATE TRIGGER fixture_accounting_fault BEFORE UPDATE OF status ON paid_receipt
+      WHEN NEW.status = 'received' BEGIN SELECT RAISE(ABORT, 'fixture-accounting-fault'); END`)
+    const fake = fakeCaller()
+    const ctx = context(db, { retryFailed: false })
+    const req = request("accounting-fault", { estimatedCost: 0.2 })
+    const error = await paidRequest(ctx, req, fake.call).catch(error => error)
+    expect(error).toBeInstanceOf(ReceiptUnknownError)
+    expect(error).toMatchObject({ receiptId: row(native, "accounting-fault")?.id, attemptId: attempts(native, "accounting-fault")[0].id, message: "paid_receipt_persist_failed" })
+    expect(row(native, "accounting-fault")).toMatchObject({ status: "pending", estimated_cost: 0.2 })
+    expect(usage(native).requests).toBe(0)
+    native.exec("DROP TRIGGER fixture_accounting_fault")
+    await markPendingReceiptsUnknownAtExclusiveStartup(db, T0)
+    await expect(paidRequest(ctx, req, fake.call)).rejects.toBeInstanceOf(ReceiptUnknownError)
+    expect(usage(native).cost).toBeCloseTo(0.2)
+    expect(fake.state.hits).toBe(1)
+  })
+
   it("unconfigured or zero budget sends zero requests and writes no receipt", async () => {
     const { db, native } = await setup()
     const fake = fakeCaller()

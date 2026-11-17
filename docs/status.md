@@ -1,3 +1,14 @@
+## 本机显式分析 CLI — 零付费实现交审（2026-11-17）
+
+- 用户回传独立审查方向通过及修正合同后实施；范围仅代码、原创夹具、假 Provider 与离线验收。真实材料接纳/导入、密钥、预算和外呼仍待具体批准。**执行侧验证完成，当前实现待独立审查；不是 R3 整体 PASS。**
+- 基线工作树 `r3-1-llm-registry-20261027` 分支/HEAD 核对为 `codex/shipping-hot-r3-1-llm-registry-20261027@781146e4e8302f092ffacc932247fde286ba16e7`、干净；在独立 `r3-explicit-analysis-20261117` 副本及 `codex/shipping-hot-r3-explicit-analysis-20261117` 分支开发。5173 原工作树/构建与 `.tmp/local-preview-r3` 未操作或切换。
+- 交付 `scripts/intel-analyze.ts` 的 plan/execute/show 和 execute --policy-only；独立 fixture 初始化；逐步实际 payload 范围、五步费用投影/输出限制、稳定请求身份、原子禁止 failed 重发、unknown 保守占用、回执先于 analysis 中断后的精确读回。A2 verifier 仍只核验；真实接纳始终拒绝。TMD/BMKG 官方预警移出 AI 候选，作业务分流零调用用例。
+- 复用既有分析/政策/SecretStore/共享预算/回执，无迁移、依赖、新服务、认证、HTTP 触发或后台启用。旧翻译和 Search/Fetch 错误分类回归已修；既有测试 spy 全局类型污染作等价赋值修正，不放宽网络守卫。
+- 门禁：新副本全新 offline frozen install（scripts 启用）、build/typecheck/lint exit 0；全 Vitest **180 files / 2303 passed / 10 skipped**（4 workers；不改阈值/不排除文件）；CLI 跨进程 **11**、证据 **20**、fixture/readback **8**、核心+既有 pipeline/policy **44**；最终全量覆盖这些专项。既有 R3 浏览专项 **48/48**、Provider 尝试与台账增量均 0。**S7 整包 NOT_RUN**（无 Shell/page/route 改动），不替代此前未完成的 R3 S7；Docker 未验证状态不变。
+- 空白检查：本轮相对明确批准的 `781146e4` 增量通过；整个历史 `origin/main...781146e4` 实测 exit 2、4363 处/372 文件既有空白问题，保留 FAIL，不改原始材料或 hash，不宣称整个旧堆叠 G 全绿。
+- 已执行真实 Neat Freak 完整路径和盘点；文档/架构/当前缺口入口同步，AGENTS 已核对无需扩写。安装 worktree hook 提示、既有打包/工具警告、Windows skip 均留证；临时材料、崩溃标记和工作树保留，未清场。真实效果/费用、真实材料闭环、R3 整体验收继续未完成；R4/R5、合并/部署与延后事项未执行。
+- [批准合同与可复制 CLI](design/r3-explicit-analysis-cli-contract.md) / [证据与待决](evidence/r3-explicit-cli-20261117/README.md) / [真实 Neat Freak](evidence/r3-explicit-cli-20261117/closeout.md)。
+
 ## A2 fail-closed 核验 RC tighten（无 license / 严格时间 / 素材范围）(2026-11-02)
 
 - Baseline tip：`264d80809440a36349d968a3e5fd245fb9218639`；dots REQUEST CHANGES ts `1793611831.715999`。

@@ -40,19 +40,32 @@ export class PaidCostError extends Error {
 
 export class ReceiptBusyError extends Error {
   readonly receiptId: string
-  constructor(receiptId: string) {
+  readonly attemptId?: string
+  constructor(receiptId: string, attemptId?: string) {
     super(`Receipt ${receiptId} is in flight`)
     this.name = "ReceiptBusyError"
     this.receiptId = receiptId
+    this.attemptId = attemptId
   }
 }
 
 export class ReceiptUnknownError extends Error {
   readonly receiptId: string
-  constructor(receiptId: string, message: string) {
+  readonly attemptId?: string
+  constructor(receiptId: string, message: string, attemptId?: string) {
     super(message)
     this.name = "ReceiptUnknownError"
     this.receiptId = receiptId
+    this.attemptId = attemptId
+  }
+}
+
+/** This caller forbids buying a second attempt, even under another execution id. */
+export class ReceiptFailedRetryError extends Error {
+  readonly code = "paid_failed_retry_disabled"
+  constructor(readonly receiptId: string, readonly attemptId?: string) {
+    super("paid_failed_retry_disabled")
+    this.name = "ReceiptFailedRetryError"
   }
 }
 
@@ -60,6 +73,8 @@ export class ReceiptUnknownError extends Error {
 export class ProviderRejectedError extends Error {
   readonly status: number | null
   readonly retryable: boolean
+  receiptId?: string
+  attemptId?: string
   constructor(message: string, status: number | null, retryable: boolean) {
     super(message)
     this.name = "ProviderRejectedError"
@@ -105,6 +120,8 @@ export interface PaidRequestContext {
   now?: () => Date
   /** Optional deadline for the call; hitting it after sending leaves the outcome unknown. */
   timeoutMs?: number
+  /** Explicit analysis uses false. Default preserves existing callers' retry contract. */
+  retryFailed?: boolean
   /**
    * When set, the BEGIN IMMEDIATE claim gates against the shared LLM pool
    * (aggregate usage + pending/unknown) from ShippingSettings.sharedLlmBudget.
@@ -155,6 +172,7 @@ interface ReceiptRow {
   status: string
   response: string | null
   updated_at: string
+  attempt_id?: string
 }
 
 // db0 over one connection cannot nest transactions; claims in this process are serialised here, and
@@ -308,7 +326,9 @@ export async function paidRequest(ctx: PaidRequestContext, req: ReceiptRequest, 
     // Claim-time authority: re-resolve pool/sub-limit/enabled inside the same BEGIN IMMEDIATE
     // so SecretStore await + claim queue cannot observe a stale outer snapshot.
     const claimConfig = ctx.resolveClaimConfig ? await ctx.resolveClaimConfig(ctx.db) : undefined
-    const existing = await ctx.db.prepare("SELECT id, status, response, updated_at FROM paid_receipt WHERE logical_key = ?").get(logicalKey) as ReceiptRow | undefined
+    const existing = await ctx.db.prepare(`SELECT id, status, response, updated_at,
+      (SELECT id FROM paid_receipt_attempt WHERE receipt_id = paid_receipt.id ORDER BY attempt DESC LIMIT 1) AS attempt_id
+      FROM paid_receipt WHERE logical_key = ?`).get(logicalKey) as ReceiptRow | undefined
     if (existing) {
       if (existing.status === "received" || existing.status === "completed") return { kind: "reuse", row: existing }
       if (existing.status === "pending") {
@@ -318,6 +338,8 @@ export async function paidRequest(ctx: PaidRequestContext, req: ReceiptRequest, 
       }
       if (existing.status === "unknown") return { kind: "unknown", row: existing }
       // failed: the provider did not take the request, or its answer was unusable; a new attempt is allowed.
+      // This policy is checked within the same claim transaction, before secret/budget/attempt writes.
+      if (ctx.retryFailed === false) throw new ReceiptFailedRetryError(existing.id, existing.attempt_id)
       if (!apiKey) throw new PaidGateError("paid_secret_missing")
       await checkBudget(ctx, req, now, claimConfig)
       await ctx.db.prepare("UPDATE paid_receipt SET status = 'pending', attempts = attempts + 1, error = NULL, updated_at = ? WHERE id = ?").run(nowIso, existing.id)
@@ -335,8 +357,8 @@ export async function paidRequest(ctx: PaidRequestContext, req: ReceiptRequest, 
   })
 
   if (claimed.kind === "reuse") return { receiptId: claimed.row.id, response: claimed.row.response === null ? null : JSON.parse(claimed.row.response), reused: true }
-  if (claimed.kind === "busy") throw new ReceiptBusyError(claimed.row.id)
-  if (claimed.kind === "unknown") throw new ReceiptUnknownError(claimed.row.id, `Receipt ${claimed.row.id} has an unknown outcome; it is not re-sent automatically`)
+  if (claimed.kind === "busy") throw new ReceiptBusyError(claimed.row.id, claimed.row.attempt_id)
+  if (claimed.kind === "unknown") throw new ReceiptUnknownError(claimed.row.id, `Receipt ${claimed.row.id} has an unknown outcome; it is not re-sent automatically`, claimed.row.attempt_id)
 
   const { id: receiptId, attemptId } = claimed
   const started = clock().getTime()
@@ -347,14 +369,33 @@ export async function paidRequest(ctx: PaidRequestContext, req: ReceiptRequest, 
     const rejected = error instanceof ProviderRejectedError
     const status = rejected ? "failed" : "unknown"
     // "unknown": the request may have reached the provider (timeout, reset): never re-send automatically.
-    const message = (error instanceof Timeout ? "timeout after send" : error instanceof Error ? error.message : String(error)).slice(0, 2000)
-    await immediate(ctx.db, async () => {
-      const nowIso = clock().toISOString()
-      if (await closeAttempt(ctx.db, attemptId, status, message, nowIso, clock().getTime() - started, ctx.currency)) {
-        await ctx.db.prepare("UPDATE paid_receipt SET status = ?, error = ?, updated_at = ? WHERE id = ? AND status = 'pending'").run(status, message, nowIso, receiptId)
+    const message = (error instanceof Timeout ? "timeout after send" : ctx.retryFailed === false ? "paid_request_unknown" : error instanceof Error ? error.message : String(error)).slice(0, 2000)
+    try {
+      await immediate(ctx.db, async () => {
+        const nowIso = clock().toISOString()
+        if (await closeAttempt(ctx.db, attemptId, status, message, nowIso, clock().getTime() - started, ctx.currency)) {
+          await ctx.db.prepare("UPDATE paid_receipt SET status = ?, error = ?, updated_at = ? WHERE id = ? AND status = 'pending'").run(status, message, nowIso, receiptId)
+        }
+      })
+    } catch {
+      throw new ReceiptUnknownError(receiptId, "paid_receipt_persist_failed", attemptId)
+    }
+    if (rejected) {
+      error.receiptId = receiptId
+      error.attemptId = attemptId
+      throw error
+    }
+    if (ctx.retryFailed === false) throw new ReceiptUnknownError(receiptId, message, attemptId)
+    if (error instanceof Timeout) throw new ReceiptUnknownError(receiptId, `Receipt ${receiptId} timed out after sending; outcome unknown`, attemptId)
+    // Existing callers classify their provider/network errors by their original type and code.
+    // Preserve that contract; only the explicit entry requests typed/redacted unknown errors.
+    if (error && (typeof error === "object" || typeof error === "function")) {
+      try {
+        Object.assign(error, { receiptId, attemptId })
+      } catch {
+        // A frozen legacy error must still retain its original identity and classification.
       }
-    })
-    if (error instanceof Timeout) throw new ReceiptUnknownError(receiptId, `Receipt ${receiptId} timed out after sending; outcome unknown`)
+    }
     throw error
   }
 
@@ -373,22 +414,27 @@ export async function paidRequest(ctx: PaidRequestContext, req: ReceiptRequest, 
   const estimated = accepted?.basis === "estimated" ? accepted.amount : req.estimatedCost
   const basis = actual === null ? "estimated" : "actual"
   const currency = ctx.currency
-  await immediate(ctx.db, async () => {
-    const nowIso = clock().toISOString()
-    const usage = outcome.usage ? JSON.stringify(outcome.usage) : null
-    const attempt = await ctx.db.prepare("SELECT usage_recorded FROM paid_receipt_attempt WHERE id = ?").get(attemptId) as { usage_recorded: number } | undefined
-    // A late answer (attempt already recovered to unknown and booked at its estimate) is stored but not booked again.
-    const booked = attempt?.usage_recorded === 1
-    await ctx.db.prepare(`
+  try {
+    await immediate(ctx.db, async () => {
+      const nowIso = clock().toISOString()
+      const usage = outcome.usage ? JSON.stringify(outcome.usage) : null
+      const attempt = await ctx.db.prepare("SELECT usage_recorded FROM paid_receipt_attempt WHERE id = ?").get(attemptId) as { usage_recorded: number } | undefined
+      // A late answer (attempt already recovered to unknown and booked at its estimate) is stored but not booked again.
+      const booked = attempt?.usage_recorded === 1
+      await ctx.db.prepare(`
       UPDATE paid_receipt SET status = 'received', response = ?, request_id = ?, usage = ?, estimated_cost = ?, actual_cost = ?, currency = ?, cost_basis = ?, error = ?, received_at = ?, updated_at = ?
       WHERE id = ? AND status IN ('pending', 'unknown')
     `).run(JSON.stringify(outcome.response ?? null), outcome.requestId ?? null, usage, estimated, actual, currency, basis, costProblem, nowIso, nowIso, receiptId)
-    await ctx.db.prepare(`
+      await ctx.db.prepare(`
       UPDATE paid_receipt_attempt SET status = 'received', request_id = ?, usage = ?, estimated_cost = CASE WHEN usage_recorded = 1 THEN estimated_cost ELSE ? END, actual_cost = ?, currency = ?, cost_basis = ?, latency_ms = ?, finished_at = ?, error = ?, usage_recorded = 1
       WHERE id = ?
     `).run(outcome.requestId ?? null, usage, estimated, actual, currency, basis, clock().getTime() - started, nowIso, costProblem, attemptId)
-    if (!booked) await recordProviderUsageInTransaction(ctx.db, { providerId: req.providerId, capability: req.capability, succeeded: true, tokensIn: outcome.usage?.tokensIn, tokensOut: outcome.usage?.tokensOut, estimatedCost: estimated, currency, calledAt: nowIso })
-  })
+      if (!booked) await recordProviderUsageInTransaction(ctx.db, { providerId: req.providerId, capability: req.capability, succeeded: true, tokensIn: outcome.usage?.tokensIn, tokensOut: outcome.usage?.tokensOut, estimatedCost: estimated, currency, calledAt: nowIso })
+    })
+  } catch {
+    // The response may have been billed. A rolled-back/unavailable store is never an unpaid rejection.
+    throw new ReceiptUnknownError(receiptId, "paid_receipt_persist_failed", attemptId)
+  }
   return { receiptId, response: outcome.response ?? null, reused: false }
 }
 

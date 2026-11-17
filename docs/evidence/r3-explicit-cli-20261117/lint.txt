@@ -1,0 +1,5 @@
+
+> shipping-hot@0.0.41 lint D:\try one\Shipping HOT\.tmp\worktrees\r3-explicit-analysis-20261117
+> eslint
+
+EXIT_CODE=0

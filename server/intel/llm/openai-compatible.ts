@@ -11,13 +11,21 @@ export interface OpenAiChatRequest {
   model: string
   messages: OpenAiCompatibleMessage[]
   temperature?: number
+  /** Required by the bounded HTTP transport; legacy offline transports remain compatible. */
+  max_tokens?: number
 }
 
 export interface OpenAiChatResponse {
   id: string
   model: string
-  choices: Array<{ message: { role: string, content: string } }>
+  choices: Array<{ message: { role: string, content: string }, finish_reason?: string }>
   usage?: { prompt_tokens?: number, completion_tokens?: number, total_tokens?: number }
+  /** Valid usage is still payable even when the business payload is unusable. */
+  validationError?: "llm_output_invalid" | "llm_output_limit_exceeded"
+}
+
+export interface OpenAiTransportCallOptions {
+  signal?: AbortSignal
 }
 
 export interface OpenAiEmbeddingRequest {
@@ -32,7 +40,7 @@ export interface OpenAiEmbeddingResponse {
 }
 
 export interface OpenAiCompatibleTransport {
-  chat: (baseUrl: string, apiKey: string, body: OpenAiChatRequest) => Promise<OpenAiChatResponse>
+  chat: (baseUrl: string, apiKey: string, body: OpenAiChatRequest, options?: OpenAiTransportCallOptions) => Promise<OpenAiChatResponse>
   embeddings: (baseUrl: string, apiKey: string, body: OpenAiEmbeddingRequest) => Promise<OpenAiEmbeddingResponse>
 }
 

@@ -12,6 +12,7 @@
  * - PRODUCTION BOUNDARY: injectable offline helper; not a claim of live HTTP/production pool wiring.
  */
 import { createHash, randomUUID } from "node:crypto"
+import { Buffer } from "node:buffer"
 import type { Database } from "db0"
 import type { IntelRepository } from "#/database/intel"
 import { type IntelAnalysisRecord, IntelAnalysisRepository, type IntelAnalysisStep } from "#/database/intel-analysis"
@@ -25,9 +26,11 @@ import {
   type PaidRequestContext,
   ProviderRejectedError,
   ReceiptBusyError,
+  ReceiptFailedRetryError,
   type ReceiptResult,
   ReceiptUnknownError,
   paidRequest,
+  rejectReceivedResponse,
 } from "#/intel/llm/receipts"
 import { type OpenAiCompatibleTransport, createOpenAiCompatibleClient } from "#/intel/llm/openai-compatible"
 import {
@@ -50,6 +53,14 @@ import type { SecretStore } from "#/providers/contracts"
 import type { SharedLlmBudgetGate } from "#/intel/llm/shared-budget"
 import { type PaidClaimBudgetConfig, createPaidClaimBudgetResolver } from "#/services/shared-llm-budget-settings"
 import type { LlmModelRecord, LlmProviderRecord } from "#/database/llm-registry"
+import {
+  type ExplicitAnalysisRequestDescriptor,
+  type ExplicitPipelineControls,
+  estimateChatInputTokens,
+  materialReadableHash,
+  narrowContentScope,
+  scopedMaterialPayload,
+} from "#/intel/llm/explicit-analysis-contract"
 
 export type { ExactVersionModelLicense }
 
@@ -107,6 +118,10 @@ export interface AnalyzePipelineInput {
   resolveClaimConfig?: (db: Database) => Promise<PaidClaimBudgetConfig>
   now?: () => Date
   timeoutMs?: number
+  /** Preallocated by the explicit executor before any paid claim; legacy callers generate one. */
+  runId?: string
+  /** Controlled explicit execution only; no browser/read path supplies this. */
+  explicit?: ExplicitPipelineControls
 }
 
 export type AnalyzeDenyCode =
@@ -457,6 +472,71 @@ function chatContentFromReceiptResponse(response: unknown): string {
   }
   return ""
 }
+
+class ExplicitExecutionError extends Error {
+  constructor(readonly code: string, message: string, readonly receiptId?: string) {
+    super(message)
+  }
+}
+
+async function prepareExplicitChat(input: {
+  db: Database
+  controls: ExplicitPipelineControls
+  intelRepo: AnalyzePipelineInput["intelRepo"]
+  provider: LlmProviderRecord
+  model: LlmModelRecord
+  identity: unknown
+  system: string
+  user: string
+}): Promise<{ descriptor: ExplicitAnalysisRequestDescriptor, user: string }> {
+  const identity = input.identity as { step?: string, attemptIndex?: number }
+  const descriptor = input.controls.plan.requests.find(request => request.step === identity.step && request.attemptIndex === (identity.attemptIndex ?? 1))
+  if (!descriptor) throw new ExplicitExecutionError("plan_changed", "request is not present in the approved plan")
+  if (descriptor.providerId !== input.provider.id || descriptor.providerSecretRef !== input.provider.secretRef
+    || descriptor.baseUrl !== input.provider.baseUrl || descriptor.modelId !== input.model.id || descriptor.modelName !== input.model.modelName
+    || descriptor.currency !== input.model.currency || descriptor.promptHash !== createHash("sha256").update(input.system).digest("hex")) {
+    throw new ExplicitExecutionError("plan_changed", "actual model service or prompt changed")
+  }
+  const plan = input.controls.plan
+  const currentBinding = await resolveStepBinding(input.db, descriptor.step === "prefilter" ? "prefilter" : "extract")
+  if (!currentBinding.ok || currentBinding.provider.id !== input.provider.id || currentBinding.provider.baseUrl !== input.provider.baseUrl
+    || currentBinding.provider.secretRef !== input.provider.secretRef || currentBinding.model.id !== input.model.id
+    || currentBinding.model.modelName !== input.model.modelName || currentBinding.model.currency !== input.model.currency
+    || currentBinding.model.unitPriceIn !== input.model.unitPriceIn || currentBinding.model.unitPriceOut !== input.model.unitPriceOut) {
+    throw new ExplicitExecutionError("plan_changed", "binding changed during execution")
+  }
+  const read = await readIntelMaterial(input.intelRepo, plan.itemId, plan.versionId)
+  if (!read.ok || read.material.version.contentHash !== plan.contentHash || materialReadableHash(read.material) !== plan.readableHash) {
+    throw new ExplicitExecutionError("material_changed", "material identity or current readable content changed")
+  }
+  const material = read.material
+  if (material.source.id !== plan.sourceId || material.source.catalogId !== plan.catalogId
+    || ["TH-W01", "ID-W01"].includes(material.source.catalogId)) {
+    throw new ExplicitExecutionError("material_changed", "material source identity changed")
+  }
+  const ref = { itemId: material.itemId, versionId: material.version.id, contentHash: material.version.contentHash }
+  const manual = await input.intelRepo.getManualVersionAction(material.source.id, material.itemId, material.version.id)
+  const gate = admitModelPayload({ clipAudit: readClipAudit(manual), materialRef: ref, license: { ...ref, permitted: true } })
+  if (!gate.allow) throw new ExplicitExecutionError(gate.code, gate.reason)
+  const auth = await input.controls.authorize({ ...ref, step: descriptor.step, service: { providerId: input.provider.id, baseUrl: input.provider.baseUrl, modelId: input.model.id, modelName: input.model.modelName }, readableScope: material.contentScope })
+  if (!auth.ok) throw new ExplicitExecutionError(auth.code, "current step authorization denied")
+  if (auth.evidenceFingerprint !== descriptor.evidenceFingerprint
+    || (narrowContentScope(material.contentScope, auth.allowedScope) !== descriptor.contentScope
+      && narrowContentScope(descriptor.contentScope, auth.allowedScope) !== descriptor.contentScope)) {
+    throw new ExplicitExecutionError("authorization_changed", "current authorization no longer covers the planned payload")
+  }
+  const payload = scopedMaterialPayload(material, descriptor.contentScope)
+  const userObject = JSON.parse(input.user) as Record<string, unknown>
+  userObject.title = payload.title
+  userObject.bodyText = payload.bodyText
+  if (descriptor.step === "prefilter") userObject.contentMissing = !payload.bodyText
+  const user = JSON.stringify(userObject)
+  const actualBound = estimateChatInputTokens(input.system, user, input.model.modelName, descriptor.maxOutputTokens)
+  if (actualBound > descriptor.maxInputTokens || actualBound > plan.limits.maxInputTokens) {
+    throw new ExplicitExecutionError("input_limit_exceeded", "actual complete prompt exceeds the planned bound")
+  }
+  return { descriptor, user }
+}
 async function callChatStep(input: {
   ctx: PaidRequestContext
   provider: LlmProviderRecord
@@ -470,16 +550,25 @@ async function callChatStep(input: {
   transport: OpenAiCompatibleTransport
   estimatedTokensIn?: number
   estimatedTokensOut?: number
+  explicit?: ExplicitPipelineControls
+  intelRepo: AnalyzePipelineInput["intelRepo"]
+  runId: string
 }): Promise<ReceiptResult> {
   // Per-step currency MUST equal the real model currency BEFORE provider.
   // CNY pool + USD model fails in claim assert with zero attempt/provider.
   const ctx: PaidRequestContext = {
     ...input.ctx,
     currency: input.model.currency,
+    ...(input.explicit ? { retryFailed: false } : {}),
   }
-  const tokensIn = input.estimatedTokensIn ?? 400
-  const tokensOut = input.estimatedTokensOut ?? 200
-  const estimatedCost = estimateTokenCost(input.model, tokensIn, tokensOut)
+  const prepared = input.explicit
+    ? await prepareExplicitChat({ db: ctx.db, controls: input.explicit, intelRepo: input.intelRepo, provider: input.provider, model: input.model, identity: input.identity, system: input.system, user: input.user })
+    : null
+  const user = prepared?.user ?? input.user
+  const tokensIn = prepared?.descriptor.maxInputTokens ?? input.estimatedTokensIn ?? 400
+  const tokensOut = prepared?.descriptor.maxOutputTokens ?? input.estimatedTokensOut ?? 200
+  const estimatedCost = prepared?.descriptor.estimatedCost ?? estimateTokenCost(input.model, tokensIn, tokensOut)
+  if (prepared) await input.explicit!.beforeRequest?.(prepared.descriptor)
   return paidRequest(
     ctx,
     {
@@ -488,13 +577,26 @@ async function callChatStep(input: {
       model: input.model.modelName,
       purpose: input.purpose,
       subject: `${input.purpose}:${input.model.id}`,
-      identity: input.identity,
+      identity: prepared?.descriptor.identity ?? input.identity,
       requestSummary: {
         kind: "intel_analyze",
         purpose: input.purpose,
         modelId: input.model.id,
         providerId: input.provider.id,
         modelCurrency: input.model.currency,
+        runId: input.runId,
+        ...(input.explicit
+          ? {
+              itemId: input.explicit.plan.itemId,
+              versionId: input.explicit.plan.versionId,
+              contentHash: input.explicit.plan.contentHash,
+              planFingerprint: input.explicit.plan.fingerprint,
+              requestFingerprint: prepared!.descriptor.identity.requestFingerprint,
+              requestIdentity: prepared!.descriptor.identity,
+              step: prepared!.descriptor.step,
+              attemptIndex: prepared!.descriptor.attemptIndex,
+            }
+          : {}),
       },
       attemptTag: input.attemptTag,
       estimatedCost,
@@ -508,14 +610,15 @@ async function callChatStep(input: {
       const response = await client.chat({
         model: input.model.modelName,
         temperature: 0,
+        ...(prepared ? { max_tokens: prepared.descriptor.maxOutputTokens } : {}),
         messages: [
           { role: "system", content: input.system },
-          { role: "user", content: input.user },
+          { role: "user", content: user },
         ],
       })
       const content = response.choices[0]?.message.content ?? ""
       return {
-        response: { kind: "analyze_chat", content, transport: "injected" },
+        response: { kind: "analyze_chat", content, transport: "injected", ...(prepared ? { finishReason: response.choices[0]?.finish_reason, validationError: response.validationError } : {}) },
         requestId: response.id,
         usage: {
           tokensIn: response.usage?.prompt_tokens ?? tokensIn,
@@ -535,13 +638,35 @@ async function callChatStep(input: {
   )
 }
 
-function mapPaidError(error: unknown): { code: AnalyzeDenyCode, reason: string } {
+async function validateExplicitResponse(input: AnalyzePipelineInput, result: ReceiptResult, step: IntelAnalysisStep): Promise<void> {
+  if (!input.explicit) return
+  const response = result.response as { content?: unknown, finishReason?: unknown, validationError?: unknown } | null
+  const content = typeof response?.content === "string" ? response.content : ""
+  const problem = response?.validationError
+    ? String(response.validationError)
+    : response?.finishReason !== "stop"
+      ? "llm_output_incomplete"
+      : step === "extract" && Buffer.byteLength(content, "utf8") > input.explicit.plan.limits.maxExtractBytes
+        ? "llm_extract_output_limit"
+        : null
+  if (problem) {
+    await rejectReceivedResponse(input.db, result.receiptId, problem, input.now ? input.now() : new Date())
+    throw new ExplicitExecutionError(problem, "received output failed the explicit response contract", result.receiptId)
+  }
+}
+
+function mapPaidError(error: unknown): { code: AnalyzeDenyCode | string, reason: string, receiptId?: string, attemptId?: string } {
+  const linked = error && typeof error === "object"
+    ? error as { receiptId?: string, attemptId?: string }
+    : {}
+  if (error instanceof ExplicitExecutionError) return { code: error.code, reason: error.message, receiptId: error.receiptId }
   if (error instanceof PaidGateError) return { code: "budget_denied", reason: error.code }
   if (error instanceof PaidCostError) return { code: "invalid_estimate", reason: error.message }
-  if (error instanceof ProviderRejectedError) return { code: "provider_rejected", reason: error.message }
-  if (error instanceof ReceiptBusyError) return { code: "receipt_busy", reason: error.message }
-  if (error instanceof ReceiptUnknownError) return { code: "receipt_unknown", reason: error.message }
-  return { code: "extract_failed", reason: error instanceof Error ? error.message : "unknown_error" }
+  if (error instanceof ProviderRejectedError) return { code: "provider_rejected", reason: error.message, ...linked }
+  if (error instanceof ReceiptBusyError) return { code: "receipt_busy", reason: error.message, ...linked }
+  if (error instanceof ReceiptFailedRetryError) return { code: error.code, reason: error.message, ...linked }
+  if (error instanceof ReceiptUnknownError) return { code: "receipt_unknown", reason: error.message, ...linked }
+  return { code: "extract_failed", reason: error instanceof Error ? error.message : "unknown_error", ...linked }
 }
 
 function reuseKeyForBinding(step: IntelAnalysisStep, provider: LlmProviderRecord, model: LlmModelRecord, promptHash: string, contentHash: string, stepInputFingerprint: string): string {
@@ -564,7 +689,7 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
   const analysisRepo = input.analysisRepo ?? new IntelAnalysisRepository(input.db)
   const receiptIds: string[] = []
   const analyses: IntelAnalysisRecord[] = []
-  const runId = randomUUID()
+  const runId = input.runId ?? randomUUID()
   const nowIso = () => (input.now ? input.now() : new Date()).toISOString()
 
   // Default budget path: strict DB registry resolver. Test overrides must be explicit.
@@ -679,9 +804,12 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
     timeoutMs: input.timeoutMs,
   }
 
-  const contentMissing = !material.bodyText || !material.bodyText.trim()
-  const title = material.title
-  const bodyText = material.bodyText
+  const initialPayload = input.explicit
+    ? scopedMaterialPayload(material, input.explicit.plan.requests[0]!.contentScope)
+    : { title: material.title, bodyText: material.bodyText }
+  const contentMissing = !initialPayload.bodyText || !initialPayload.bodyText.trim()
+  const title = initialPayload.title
+  const bodyText = initialPayload.bodyText
 
   // ---------- prefilter (with dedupe) ----------
   let prefilterDecision: PrefilterDecision | null = null
@@ -695,13 +823,15 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
       material.version.contentHash,
       sha256Json({ user: userMsg }),
     )
-    const reusable = await analysisRepo.findReusable({
-      itemId: material.itemId,
-      versionId: material.version.id,
-      contentHash: material.version.contentHash,
-      step: "prefilter",
-      reuseKey,
-    })
+    const reusable = input.explicit
+      ? null
+      : await analysisRepo.findReusable({
+        itemId: material.itemId,
+        versionId: material.version.id,
+        contentHash: material.version.contentHash,
+        step: "prefilter",
+        reuseKey,
+      })
     if (reusable?.outputJson) {
       const reusedDecision = parsePrefilterDecision(reusable.outputJson, contentMissing)
       if (reusedDecision) {
@@ -732,6 +862,9 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
       try {
         const result = await callChatStep({
           ctx: paidCtx,
+          explicit: input.explicit,
+          intelRepo: input.intelRepo,
+          runId,
           provider: prefilterBinding.provider,
           model: prefilterBinding.model,
           capability: "intel_prefilter",
@@ -753,6 +886,7 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
           transport: input.transport,
         })
         receiptIds.push(result.receiptId)
+        await validateExplicitResponse(input, result, "prefilter")
         const content = chatContentFromReceiptResponse(result.response)
         const decision = parsePrefilterDecision(content, contentMissing)
         if (!decision) {
@@ -808,13 +942,14 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
         analyses.push(row)
       } catch (error) {
         const mapped = mapPaidError(error)
+        if (mapped.receiptId && !receiptIds.includes(mapped.receiptId)) receiptIds.push(mapped.receiptId)
         const row = await analysisRepo.insert({
           runId,
           itemId: material.itemId,
           versionId: material.version.id,
           contentHash: material.version.contentHash,
           step: "prefilter",
-          status: mapped.code === "budget_denied" || mapped.code === "invalid_estimate" ? "denied" : "failed",
+          status: mapped.code === "receipt_unknown" ? "unknown" : mapped.code === "budget_denied" || mapped.code === "invalid_estimate" ? "denied" : "failed",
           providerId: prefilterBinding.provider.id,
           modelId: prefilterBinding.model.id,
           modelName: prefilterBinding.model.modelName,
@@ -823,6 +958,7 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
           provenance: "system",
           basis: JSON.stringify(mapped),
           errorCode: mapped.code,
+          receiptId: mapped.receiptId,
           createdAt: nowIso(),
         })
         analyses.push(row)
@@ -867,13 +1003,15 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
       material.version.contentHash,
       sha256Json({ user: userMsg }),
     )
-    const reusable = await analysisRepo.findReusable({
-      itemId: material.itemId,
-      versionId: material.version.id,
-      contentHash: material.version.contentHash,
-      step: "extract",
-      reuseKey,
-    })
+    const reusable = input.explicit
+      ? null
+      : await analysisRepo.findReusable({
+        itemId: material.itemId,
+        versionId: material.version.id,
+        contentHash: material.version.contentHash,
+        step: "extract",
+        reuseKey,
+      })
     if (reusable?.outputJson) {
       try {
         const parsedOut = JSON.parse(reusable.outputJson) as { extract?: unknown }
@@ -909,6 +1047,9 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
       try {
         const result = await callChatStep({
           ctx: paidCtx,
+          explicit: input.explicit,
+          intelRepo: input.intelRepo,
+          runId,
           provider: extractBinding.provider,
           model: extractBinding.model,
           capability: "intel_extract",
@@ -930,6 +1071,7 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
           transport: input.transport,
         })
         receiptIds.push(result.receiptId)
+        await validateExplicitResponse(input, result, "extract")
         const content = chatContentFromReceiptResponse(result.response)
         const parsed = parseExtractOutput(content)
         if (!parsed) {
@@ -985,13 +1127,14 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
         analyses.push(row)
       } catch (error) {
         const mapped = mapPaidError(error)
+        if (mapped.receiptId && !receiptIds.includes(mapped.receiptId)) receiptIds.push(mapped.receiptId)
         const row = await analysisRepo.insert({
           runId,
           itemId: material.itemId,
           versionId: material.version.id,
           contentHash: material.version.contentHash,
           step: "extract",
-          status: mapped.code === "budget_denied" || mapped.code === "invalid_estimate" ? "denied" : "failed",
+          status: mapped.code === "receipt_unknown" ? "unknown" : mapped.code === "budget_denied" || mapped.code === "invalid_estimate" ? "denied" : "failed",
           providerId: extractBinding.provider.id,
           modelId: extractBinding.model.id,
           modelName: extractBinding.model.modelName,
@@ -1000,6 +1143,7 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
           provenance: "system",
           basis: JSON.stringify(mapped),
           errorCode: mapped.code,
+          receiptId: mapped.receiptId,
           createdAt: nowIso(),
         })
         analyses.push(row)
@@ -1040,6 +1184,9 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
     try {
       const result = await callChatStep({
         ctx: paidCtx,
+        explicit: input.explicit,
+        intelRepo: input.intelRepo,
+        runId,
         provider: extractBinding.provider,
         model: extractBinding.model,
         capability: "intel_extract",
@@ -1063,6 +1210,7 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
         transport: input.transport,
       })
       receiptIds.push(result.receiptId)
+      await validateExplicitResponse(input, result, step)
       const content = chatContentFromReceiptResponse(result.response)
       const scored = parseSeverityScoreOutput(content)
       if (!scored) {
@@ -1127,6 +1275,7 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
       return "ok"
     } catch (error) {
       const mapped = mapPaidError(error)
+      if (mapped.receiptId && !receiptIds.includes(mapped.receiptId)) receiptIds.push(mapped.receiptId)
       const row = await analysisRepo.insert({
         runId,
         itemId: material.itemId,
@@ -1134,7 +1283,7 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
         contentHash: material.version.contentHash,
         step,
         attemptIndex,
-        status: mapped.code === "budget_denied" || mapped.code === "invalid_estimate" ? "denied" : "failed",
+        status: mapped.code === "receipt_unknown" ? "unknown" : mapped.code === "budget_denied" || mapped.code === "invalid_estimate" ? "denied" : "failed",
         providerId: extractBinding.provider.id,
         modelId: extractBinding.model.id,
         modelName: extractBinding.model.modelName,
@@ -1143,6 +1292,7 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
         provenance: "system",
         basis: JSON.stringify(mapped),
         errorCode: mapped.code,
+        receiptId: mapped.receiptId,
         createdAt: nowIso(),
       })
       analyses.push(row)

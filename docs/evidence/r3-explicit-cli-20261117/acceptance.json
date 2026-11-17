@@ -1,0 +1,104 @@
+{
+  "pnpm": "10.30.3",
+  "vitest": {
+    "failed": 0,
+    "skipped": 10,
+    "files": 180,
+    "passed": 2303,
+    "workers": 4
+  },
+  "branch": "codex/shipping-hot-r3-explicit-analysis-20261117",
+  "S7": "NOT_RUN",
+  "inputs": [
+    {
+      "path": "scripts/intel-analysis-fixture.ts",
+      "sha256": "2d3d5ac9af2fdbc53904c9f3ddb3f9a399280600bdba8804060bf1ad1dcbd151"
+    },
+    {
+      "path": "scripts/intel-analyze.test.ts",
+      "sha256": "57e9ae1fa3030b387e33cc7a1e8a87ddfd466915c1b2fd1811cbfef380d6725b"
+    },
+    {
+      "path": "scripts/intel-analyze.ts",
+      "sha256": "672c44a7234bf4bbd6ca502ac17ab00077981e82a6ad56bc70ed009f052817e7"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis-contract.ts",
+      "sha256": "62128f2b83d014330014d377d77a2ee32649735b6d912c441eddb09e11784018"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis-fixture.test.ts",
+      "sha256": "c1dd26e1e5298fe1255998261deb6d70e1110a2b8b922a1040b7f49c801ddab6"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis-fixture.ts",
+      "sha256": "cef6688363a4c9ebb4aa326539e5f582b9034c8a240a3f9bb8a81a8ee08983fb"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis-readback.ts",
+      "sha256": "a897bbd669438c5d5c469ac1ea99f5d29221e662717109560ca2e33d18eec192"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis.test.ts",
+      "sha256": "740d7b4090c88ec26bdef54273414bfa26da3403e4fff905eb37bc2473af904c"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis.ts",
+      "sha256": "2caa91147624fd5a083ccb414d130832687c1e37be374b67f332a63cf5597d56"
+    },
+    {
+      "path": "server/intel/llm/explicit-evidence.test.ts",
+      "sha256": "ad57b2f8ef6840c89f4f0a009b2676d0abf0ee1fe83cefca966402e11b5f71f7"
+    },
+    {
+      "path": "server/intel/llm/explicit-evidence.ts",
+      "sha256": "d76638bf5b0b7c6d3ea5a1491a74bc1b4403ee92698cdf04f1805a98b4fe6d9d"
+    },
+    {
+      "path": "server/intel/llm/openai-compatible-http.test.ts",
+      "sha256": "6cbd25cf4bfa3f95c85595f4fcdb3a9bb5e9ad98fb9939fcb1e17465cb158d56"
+    },
+    {
+      "path": "server/intel/llm/openai-compatible-http.ts",
+      "sha256": "e2a0b40b90fa3918fd31dcdedbc6037e4c42327c0c1ccf4d785856dce13ee66e"
+    },
+    {
+      "path": "test/explicit-analysis-offline-guard.mjs",
+      "sha256": "b2607187a1a0e655f2dbc1561a2e49e05a973bad56f00c0ea7c4f2fdba81fef2"
+    },
+    {
+      "path": "scripts/e2e-r3-6-provider-spy.mjs",
+      "sha256": "1e908cd5729492a22b3ddf094184e63ad6ed69bbcd28f5c8fa2c28dda8aa358a"
+    },
+    {
+      "path": "server/intel/llm/analyze-pipeline.ts",
+      "sha256": "e5bcdac58c27c456a831ef60a6b6589c10a86adc8cd9ad1e7d994e3fa7d93541"
+    },
+    {
+      "path": "server/intel/llm/openai-compatible.ts",
+      "sha256": "39a72662719fe882d7cf98a03e97d894c2b2e1d12df5740f3dfebe6f7db302f3"
+    },
+    {
+      "path": "server/intel/llm/receipts.test.ts",
+      "sha256": "20680aec7b5e8862f48b09664253588225db3b48171144225563e29eeb844724"
+    },
+    {
+      "path": "server/intel/llm/receipts.ts",
+      "sha256": "0a5478e886e53d7260fbdeb5330df87b5e9f5ce420ad89107297aabe7b4d61c6"
+    }
+  ],
+  "scope": "execution-side offline fixture acceptance; independent review pending",
+  "baseline": "781146e4e8302f092ffacc932247fde286ba16e7",
+  "browser": {
+    "passed": 48,
+    "failed": 0
+  },
+  "realAdmission": "BLOCKED_PENDING_SPECIFIC_APPROVAL",
+  "node": "24.15.0",
+  "abi": 137,
+  "rawBuild": {
+    "sha256": "fe39810e6e912fe6884fa3c237263b94bb754687939ef41c0b92f1a7c0c742fa",
+    "path": ".tmp/explicit-cli-checks/build.txt",
+    "displayCopy": "build.txt strips only terminal trailing spaces; raw file retained unchanged"
+  }
+}

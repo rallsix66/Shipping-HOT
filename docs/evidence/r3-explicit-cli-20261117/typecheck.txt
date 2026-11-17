@@ -1,0 +1,5 @@
+
+> shipping-hot@0.0.41 typecheck D:\try one\Shipping HOT\.tmp\worktrees\r3-explicit-analysis-20261117
+> tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.clipper.json
+
+EXIT_CODE=0

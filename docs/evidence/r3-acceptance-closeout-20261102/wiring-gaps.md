@@ -2,6 +2,8 @@
 
 先交复核，**不直接扩范围**。需要真实模型/人工/费用的单项标 **BLOCKED**。
 
+**2026-11-17 current slice:** approved fixture-only local CLI `plan/execute/show` and explicit policy-only recovery are implemented and locally checked in a separate worktree. [Current contract/evidence](../r3-explicit-cli-20261117/README.md) supersede the older A3 entry's “no script” state only. There is still no production HTTP trigger, real evidence admission/issuer, real import, key/budget approval or external execution; A2 remains verification-only. The older rows below retain their original acceptance date.
+
 **更新（A1 + A2 verifier）**：离线显式分析→政策编排已接线；retry 完整成功终态闸已补；生产仍未启用；A2 **只读 fail-closed 核验接口+夹具已实现**；**可信生产证据接入/颁发仍未完成**；RC tighten：无 license 返回、严格时间、persistence 收窄（`rc-tighten/`）。
 
 ## A. 仍可零付费完成的接线缺口

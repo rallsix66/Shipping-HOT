@@ -1,0 +1,171 @@
+/**
+ * Explicitly constructed, pinned chat transport. Nothing imports/enables this on a read path.
+ * Its fetch dependency is required so offline acceptance cannot silently fall back to networking.
+ * No status code is assumed to mean "unbilled"; unverifiable responses remain unknown.
+ */
+import type { OpenAiChatResponse, OpenAiCompatibleTransport } from "#/intel/llm/openai-compatible"
+
+export type BoundedHttpErrorCode =
+  | "llm_request_invalid"
+  | "llm_endpoint_mismatch"
+  | "llm_http_unknown"
+  | "llm_response_oversize"
+  | "llm_response_unverifiable"
+  | "llm_timeout_unknown"
+  | "llm_cancelled_unknown"
+  | "llm_network_unknown"
+  | "llm_embeddings_unavailable"
+
+/** Fixed public code only. Response bodies, headers, endpoints and credentials never enter errors. */
+export class BoundedHttpError extends Error {
+  constructor(readonly code: BoundedHttpErrorCode) {
+    super(code)
+    this.name = "BoundedHttpError"
+  }
+}
+
+export interface BoundedOpenAiHttpOptions {
+  baseUrl: string
+  fetch: typeof globalThis.fetch
+  timeoutMs: number
+  maxResponseBytes: number
+}
+
+function endpoint(base: string): string {
+  try {
+    const url = new URL(base)
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) throw new Error("invalid")
+    return `${url.href.replace(/\/$/, "")}/chat/completions`
+  } catch {
+    throw new BoundedHttpError("llm_request_invalid")
+  }
+}
+
+function count(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+}
+
+function object(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value))
+}
+
+function validatedResponse(raw: unknown, model: string, maxTokens: number): OpenAiChatResponse {
+  if (!object(raw) || typeof raw.id !== "string" || !raw.id || raw.id.length > 256 || raw.model !== model || !object(raw.usage)) {
+    throw new BoundedHttpError("llm_response_unverifiable")
+  }
+  const { prompt_tokens: promptTokens, completion_tokens: completionTokens, total_tokens: totalTokens } = raw.usage
+  if (!count(promptTokens) || !count(completionTokens) || (totalTokens !== undefined && (!count(totalTokens) || totalTokens !== promptTokens + completionTokens))) {
+    throw new BoundedHttpError("llm_response_unverifiable")
+  }
+  const result: OpenAiChatResponse = {
+    id: raw.id,
+    model,
+    choices: [],
+    usage: { prompt_tokens: promptTokens, completion_tokens: completionTokens, total_tokens: promptTokens + completionTokens },
+  }
+  // Valid usage is returned for accounting before the caller rejects malformed/truncated business output.
+  const choice = Array.isArray(raw.choices) && raw.choices.length === 1 ? raw.choices[0] : null
+  if (!object(choice) || !object(choice.message) || choice.message.role !== "assistant" || typeof choice.message.content !== "string" || typeof choice.finish_reason !== "string") {
+    result.validationError = "llm_output_invalid"
+  } else {
+    result.choices = [{ message: { role: "assistant", content: choice.message.content }, finish_reason: choice.finish_reason }]
+  }
+  if (completionTokens > maxTokens) result.validationError = "llm_output_limit_exceeded"
+  return result
+}
+
+export function createBoundedOpenAiHttpTransport(options: BoundedOpenAiHttpOptions): OpenAiCompatibleTransport {
+  const pinnedEndpoint = endpoint(options.baseUrl)
+  if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 300_000
+    || !Number.isSafeInteger(options.maxResponseBytes) || options.maxResponseBytes < 1 || options.maxResponseBytes > 4 * 1024 * 1024
+    || typeof options.fetch !== "function") {
+    throw new BoundedHttpError("llm_request_invalid")
+  }
+  const { fetch: sendFetch, timeoutMs, maxResponseBytes } = options
+  return {
+    async chat(baseUrl, apiKey, body, callOptions) {
+      if (endpoint(baseUrl) !== pinnedEndpoint) throw new BoundedHttpError("llm_endpoint_mismatch")
+      if (!apiKey || typeof body.model !== "string" || !body.model || !Array.isArray(body.messages) || !body.messages.length
+        || !body.messages.every(message => ["system", "user", "assistant"].includes(message.role) && typeof message.content === "string")
+        || !Number.isSafeInteger(body.max_tokens) || body.max_tokens! < 1 || body.max_tokens! > 65_536) {
+        throw new BoundedHttpError("llm_request_invalid")
+      }
+      const requestedModel = body.model
+      const outputLimit = body.max_tokens!
+      const requestBody = JSON.stringify(body)
+      const controller = new AbortController()
+      let timedOut = false
+      const cancel = () => controller.abort()
+      const abortPromise = new Promise<never>((_resolve, reject) => {
+        controller.signal.addEventListener("abort", () => reject(new BoundedHttpError(timedOut ? "llm_timeout_unknown" : "llm_cancelled_unknown")), { once: true })
+      })
+      if (callOptions?.signal?.aborted) controller.abort()
+      callOptions?.signal?.addEventListener("abort", cancel, { once: true })
+      const timer = setTimeout(() => {
+        timedOut = true
+        controller.abort()
+      }, timeoutMs)
+      const send = async () => {
+        if (controller.signal.aborted) throw new BoundedHttpError("llm_cancelled_unknown")
+        const response = await sendFetch(pinnedEndpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+          body: requestBody,
+          redirect: "error",
+          signal: controller.signal,
+        })
+        // Redirects and all non-2xx outcomes need provider-specific proof before anyone may call them unpaid.
+        if (!response.ok || response.redirected) throw new BoundedHttpError("llm_http_unknown")
+        const declaredLength = response.headers.get("content-length")
+        if (declaredLength && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxResponseBytes)) {
+          throw new BoundedHttpError("llm_response_oversize")
+        }
+        if (!response.body) throw new BoundedHttpError("llm_response_unverifiable")
+        const reader = response.body.getReader()
+        const cancelReader = () => void reader.cancel().catch(() => undefined)
+        controller.signal.addEventListener("abort", cancelReader, { once: true })
+        const chunks: Uint8Array[] = []
+        let length = 0
+        try {
+          while (true) {
+            const next = await reader.read()
+            if (next.done) break
+            length += next.value.byteLength
+            if (length > maxResponseBytes) throw new BoundedHttpError("llm_response_oversize")
+            chunks.push(next.value)
+          }
+        } finally {
+          controller.signal.removeEventListener("abort", cancelReader)
+          void reader.cancel().catch(() => undefined)
+          reader.releaseLock()
+        }
+        const bytes = new Uint8Array(length)
+        let offset = 0
+        for (const chunk of chunks) {
+          bytes.set(chunk, offset)
+          offset += chunk.byteLength
+        }
+        let raw: unknown
+        try {
+          raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+        } catch {
+          throw new BoundedHttpError("llm_response_unverifiable")
+        }
+        return validatedResponse(raw, requestedModel, outputLimit)
+      }
+      try {
+        return await Promise.race([send(), abortPromise])
+      } catch (error) {
+        if (error instanceof BoundedHttpError) throw error
+        throw new BoundedHttpError(controller.signal.aborted ? timedOut ? "llm_timeout_unknown" : "llm_cancelled_unknown" : "llm_network_unknown")
+      } finally {
+        clearTimeout(timer)
+        callOptions?.signal?.removeEventListener("abort", cancel)
+        controller.abort()
+      }
+    },
+    async embeddings() {
+      throw new BoundedHttpError("llm_embeddings_unavailable")
+    },
+  }
+}

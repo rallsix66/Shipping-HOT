@@ -49,7 +49,7 @@ function persist() {
 }
 
 const originalFetch = globalThis.fetch.bind(globalThis)
-globalThis.fetch = async (input, init = undefined) => {
+Reflect.set(globalThis, "fetch", async (input, init = undefined) => {
   const url = typeof input === "string" ? input : input && typeof input === "object" && "url" in input ? String(input.url) : String(input)
   if (isLocalUrl(url)) {
     state.allowedLocal += 1
@@ -65,7 +65,7 @@ globalThis.fetch = async (input, init = undefined) => {
   state.blocked += 1
   persist()
   throw new TypeError(`E2E_PROVIDER_SPY_BLOCKED ${url}`)
-}
+})
 
 persist()
 

@@ -1,0 +1,15 @@
+{
+  "note": "User approved this isolated slice from R3 baseline, not a merge of the historical R3 stack. Preserve prior source bytes and hashes. Main-stack whitespace is not upgraded to PASS.",
+  "currentDelta": {
+    "exitCode": 0,
+    "command": "git diff --check 781146e4"
+  },
+  "approvedBaseline": "781146e4e8302f092ffacc932247fde286ba16e7",
+  "inheritedMainRange": {
+    "raw": "ignored .tmp/explicit-cli-checks/origin-main-baseline-whitespace-raw.txt; not republished because it includes existing material text",
+    "exitCode": 2,
+    "files": 372,
+    "command": "git diff --check origin/main...781146e4",
+    "findings": 4363
+  }
+}
