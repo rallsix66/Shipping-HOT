@@ -13,6 +13,8 @@ export interface OpenAiChatRequest {
   temperature?: number
   /** Required by the bounded HTTP transport; legacy offline transports remain compatible. */
   max_tokens?: number
+  /** Fixed non-thinking mode for explicit analysis against DeepSeek's official endpoint. */
+  thinking?: { type: "disabled" }
 }
 
 export interface OpenAiChatResponse {

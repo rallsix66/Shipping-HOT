@@ -56,7 +56,9 @@ import type { LlmModelRecord, LlmProviderRecord } from "#/database/llm-registry"
 import {
   type ExplicitAnalysisRequestDescriptor,
   type ExplicitPipelineControls,
+  contractHash,
   estimateChatInputTokens,
+  explicitAnalysisThinking,
   materialReadableHash,
   narrowContentScope,
   scopedMaterialPayload,
@@ -497,7 +499,8 @@ async function prepareExplicitChat(input: {
   if (!descriptor) throw new ExplicitExecutionError("plan_changed", "request is not present in the approved plan")
   if (descriptor.providerId !== input.provider.id || descriptor.providerSecretRef !== input.provider.secretRef
     || descriptor.baseUrl !== input.provider.baseUrl || descriptor.modelId !== input.model.id || descriptor.modelName !== input.model.modelName
-    || descriptor.currency !== input.model.currency || descriptor.promptHash !== createHash("sha256").update(input.system).digest("hex")) {
+    || descriptor.currency !== input.model.currency || descriptor.promptHash !== createHash("sha256").update(input.system).digest("hex")
+    || contractHash(descriptor.thinking ?? null) !== contractHash(explicitAnalysisThinking(input.provider.baseUrl) ?? null)) {
     throw new ExplicitExecutionError("plan_changed", "actual model service or prompt changed")
   }
   const plan = input.controls.plan
@@ -534,7 +537,7 @@ async function prepareExplicitChat(input: {
   userObject.bodyText = payload.bodyText
   if (descriptor.step === "prefilter") userObject.contentMissing = !payload.bodyText
   const user = JSON.stringify(userObject)
-  const actualBound = estimateChatInputTokens(input.system, user, input.model.modelName, descriptor.maxOutputTokens)
+  const actualBound = estimateChatInputTokens(input.system, user, input.model.modelName, descriptor.maxOutputTokens, descriptor.thinking)
   if (actualBound > descriptor.maxInputTokens || actualBound > plan.limits.maxInputTokens) {
     throw new ExplicitExecutionError("input_limit_exceeded", "actual complete prompt exceeds the planned bound")
   }
@@ -616,7 +619,7 @@ async function callChatStep(input: {
       const response = await client.chat({
         model: input.model.modelName,
         temperature: 0,
-        ...(prepared ? { max_tokens: prepared.descriptor.maxOutputTokens } : {}),
+        ...(prepared ? { max_tokens: prepared.descriptor.maxOutputTokens, ...(prepared.descriptor.thinking ? { thinking: prepared.descriptor.thinking } : {}) } : {}),
         messages: [
           { role: "system", content: input.system },
           { role: "user", content: user },

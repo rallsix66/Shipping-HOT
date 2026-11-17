@@ -1,6 +1,8 @@
 # R3 单条真实样本准备与最小零付费接线
 
-2026-11-17（Asia/Shanghai）。**执行侧代码已实现，待独立审查；真实样本尚未合格，真实执行审批继续 BLOCKED。R3 整体未通过，S7 NOT_RUN。** 本轮授权覆盖必要零付费接线和针对性离线验收，不包含真实导入、密钥/预算配置或真实模型请求。
+> 当前单次授权更新：用户已就蛇口港标题＋147字符摘录批准单次材料例外、准备和0.06 USD执行范围；本次不再要求第三方证明。后续CNY10授权下实际完成4次分析、保存及新进程精确读回，见[当前结果](../r3-shekou-real-first-run-20261117/README.md)。下文缺材料依据/执行未批准描述保留原阶段边界，不延伸到这一已批准精确例外。
+
+2026-11-17（Asia/Shanghai）。用户已回传 **`11b6a89bad0a418431647a07dee75da1f4ddbd09` 零付费接线及环境绑定窄修限定 PASS，上轮问题 CLOSED**，见[审查记录](../r3-execution-environment-20261117/review-acceptance.md)。真实样本送模依据仍缺，真实执行未批准；R3整体未通过、S7 NOT_RUN。原实现与离线证据保留，当前仅做[单条试跑确认单](../r3-real-trial-preparation-20261117/README.md)，不继续扩展接线或防御机制。
 
 ## 基线与隔离
 
@@ -13,11 +15,11 @@
 
 [蛇口港定向材料核查](sample-shekou.md)给出已存历史运营通知、当前脱敏后文件hash、147字符运营摘录与202字符Feed summary的不同hash、原取证/存读依据及人工预期。没有循环扫描全部来源。
 
-**当前仍缺送模原始使用依据和精确真实持久版本，发送范围为0。** Feed `excerpt_only` 不是AI许可；历史5条持久化总数不能证明本条FeedItem/article/Intel版本存在。`readIntelMaterial`没有Feed bridge，本轮没有伪造ID或把原存档导入Intel。后续若材料依据合格，获准导入仍需保持来源/摘录边界，形成并复核真实item/version/contentHash，再生成plan；导入动作另待明确批准。
+**当前仍缺送模原始使用依据，发送范围为0。** Feed `excerpt_only`不是AI许可；本轮不追齐旧Feed/article ID。候选限定为对应标题＋已核147字符单段摘录。获准导入后再形成并复核Intel itemId/versionId/contentHash和最终plan；本轮没有伪造身份、桥接旧ID或导入材料。
 
 首条可以是这类港口资讯：验证真实分析、保存与重启精确读回，非政策按类型跳过，不要求policy created。MY-C01第3项仅保留默认拒绝对照，**关闭新增metadata送模合同选项**；其旧价格算例和0.08 USD建议不能用于本条。官方天气预警继续走规则路径，私人/权利未知/未核验剪藏不重新包装。
 
-外部依据可统一审定为“Shipping HOT航运资讯分析”，代码映射到既有四类步骤；不要求四份流程。待材料、最终标题/摘录payload、指定服务与当前报价核实后，才生成最多五请求费用投影、明确单次上限/币种/月池余量并交一次具体执行审批。本轮未取得合格材料，未查外部报价，不用历史翻译价格代替现价；支出始终0。
+外部依据可统一审定为“Shipping HOT航运资讯分析”，映射既有四类步骤，不要求四份流程。后续已按候选标题/147字符摘录及2026-11-17官方DeepSeek报价完成[费用投影及执行确认单](../r3-real-trial-preparation-20261117/README.md)；当前仍缺材料依据，未形成真实plan/批准，支出0。下文实现门禁是原验证记录，不冒称本轮重跑。
 
 拟定真实试跑独立DB（**未创建**）：`D:\try one\Shipping HOT\.tmp\worktrees\r3-real-ingress-20261117\.tmp\explicit-analysis-runs\shekou-1199-001\analysis.sqlite3`。只允许新的专用目录/库与其独立SecretStore；所有source/Runtime关闭，不复制5173保留库、预算或密钥。
 

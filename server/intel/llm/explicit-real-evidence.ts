@@ -63,11 +63,57 @@ export interface ReviewedRealAdmission {
 }
 
 /**
- * Intentionally empty: no real material or spending decision has been supplied.
- * A later reviewed change may register the single externally approved snapshot.
+ * User-authorized one-off Shekou snapshot; this is not a website license or a general grant.
+ * The external decision, exact material, service and runtime are pinned below.
  * Neither the CLI manifest nor an evidence package can populate this authority.
  */
-const APPROVED_REAL_ADMISSIONS: readonly ReviewedRealAdmission[] = Object.freeze([])
+const APPROVED_REAL_ADMISSIONS: readonly ReviewedRealAdmission[] = Object.freeze<ReviewedRealAdmission[]>([{
+  approvalId: "shekou-1199-user-exception-20261117-001",
+  reviewedBy: "user explicit decision, recorded by execution agent",
+  externalDecisionRef: "current-chat: exact Shekou single-run exception + 10 CNY budget confirmation",
+  approvedAt: "2026-11-17T07:28:41.235Z",
+  originalUseBasis: {
+    path: "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\docs\\evidence\\r3-shekou-real-first-run-20261117\\user-cny-execution-decision.md",
+    sha256: "9afef5d4d777303556f79bfe02796daf6668eab9b24c0288a04a90e7b7deff30",
+    summary: "User-authorized exception only for this exact historical title and 147-character excerpt, official DeepSeek and one bounded run. No website AI permission claimed. Single-run/monthly pool ceilings 10 CNY; at most five requests, zero paid retries.",
+  },
+  originalMaterial: {
+    path: "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\docs\\evidence\\r1-5-4-eligibility-2026-10-12\\raw-cn-p09\\ywgg.html",
+    sha256: "2a430d2ea492963037286bf69a1db117dcff54274a94e47980abfe7dff8124a4",
+    locator: "unique a[href=\"/ywgg/1199\"] closest .item: normalized .bus_title (38 chars) + .bus_desc (147 chars); not 202-char Feed summary",
+  },
+  sourceCatalogId: "CN-P09",
+  itemId: "390f7235-9fc0-4b5f-a5ed-8b4b05bedad0",
+  versionId: "49fece2b-56e2-40f3-9635-7131078250f7",
+  contentHash: "cb783ed3aa6d299974d42bba8c5cc13382b73da16bd2a38bbbaaf4d3985f436f",
+  payloadHash: "bf7a9877512719ea149f6399a76d0da8616965d0a64dbccc7bed5abde2ad360a",
+  bundleSha256: "0350218c7387fc264159bfa65705c804b25924d1317a823bc03f7dce7727a1eb",
+  evidenceId: "shekou-1199-user-oneoff-excerpt-20261117-001",
+  modelServiceId: "{\"providerId\":\"shekou-1199-deepseek\",\"baseUrl\":\"https://api.deepseek.com\",\"modelId\":\"shekou-1199-flash\",\"modelName\":\"deepseek-flash\"}",
+  purpose: "shipping_intelligence_analysis",
+  allowedContentScope: "excerpt",
+  validFrom: "2026-11-17T07:28:41.235Z",
+  validUntil: "2026-11-17T09:28:41.235Z",
+  revokedAt: null,
+  executionApproval: {
+    executionId: "shekou-1199-real-001",
+    planFingerprint: "3a75058e40852a96f5792c05a398f32712e15852738989ba0f17428284ffd65d",
+    externalDecisionRef: "current-chat: execute one exact Shekou run; user CNY budget confirmation 10 yuan for run and dedicated pool",
+    approvedAt: "2026-11-17T07:30:09.727Z",
+    validUntil: "2026-11-17T09:28:41.235Z",
+    maxEstimatedCost: 10,
+    currency: "CNY",
+    maximumRequests: 5,
+  },
+  runtimeBinding: {
+    directoryRealPath: "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\shekou-1199-001",
+    databaseRealPath: "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\shekou-1199-001\\analysis.sqlite3",
+    databaseIdentity: {
+      dev: "215677388",
+      ino: "1407374883570015",
+    },
+  },
+}])
 
 export function getApprovedRealAdmission(approvalId: string): ReviewedRealAdmission | null {
   return APPROVED_REAL_ADMISSIONS.find(record => record.approvalId === approvalId) ?? null

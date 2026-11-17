@@ -1,0 +1,178 @@
+{
+  "date": "2026-11-17",
+  "timezone": "Asia/Shanghai",
+  "status": "PASS",
+  "acceptedScope": "one controlled real sample analysis, persistence and new-process readback only",
+  "r3OverallPass": false,
+  "s7": "NOT_RUN",
+  "baselineHead": "11b6a89bad0a418431647a07dee75da1f4ddbd09",
+  "usesAcceptedUncommittedThinkingDisabledCode": true,
+  "operationalRegistrationChangeOnly": "one fixed ReviewedRealAdmission and exact execution anchor added to existing source constant; no verifier or retry logic change; no test DI used",
+  "userDecision": {
+    "materialExceptionFile": "user-one-off-exception.md",
+    "cnyBudgetDecisionFile": "user-cny-execution-decision.md",
+    "thirdPartyWebsitePermissionClaimed": false,
+    "budgetCeilings": {
+      "single": 10,
+      "monthlyPool": 10,
+      "currency": "CNY"
+    },
+    "maximumRequests": 5,
+    "paidRetries": 0
+  },
+  "executionId": "shekou-1199-real-001",
+  "planFingerprint": "3a75058e40852a96f5792c05a398f32712e15852738989ba0f17428284ffd65d",
+  "materialRef": {
+    "itemId": "390f7235-9fc0-4b5f-a5ed-8b4b05bedad0",
+    "versionId": "49fece2b-56e2-40f3-9635-7131078250f7",
+    "contentHash": "cb783ed3aa6d299974d42bba8c5cc13382b73da16bd2a38bbbaaf4d3985f436f"
+  },
+  "material": {
+    "sourceCatalogId": "CN-P09",
+    "canonicalUrl": "https://www.portshekou.com/ywgg/1199",
+    "titleChars": 38,
+    "excerptChars": 147,
+    "titleSha256": "a4c9f5e1f41768584948b4ae30d06d3bffe5be53c5a548dd4c1dd6b249bf5a43",
+    "excerptSha256": "f8d7dcf3b01a29e8ec4227b2979a8f8c70d6c918c08765a183caba4d03261761",
+    "payloadHash": "bf7a9877512719ea149f6399a76d0da8616965d0a64dbccc7bed5abde2ad360a",
+    "localDate": "2022-11-03",
+    "publishedAt": null,
+    "timezone": "missing",
+    "isFixture": false,
+    "runtimeBinding": {
+      "directoryRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\shekou-1199-001",
+      "databaseRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\shekou-1199-001\\analysis.sqlite3",
+      "databaseIdentity": {
+        "dev": "215677388",
+        "ino": "1407374883570015"
+      }
+    }
+  },
+  "service": {
+    "baseUrl": "https://api.deepseek.com",
+    "requestEndpoint": "https://api.deepseek.com/chat/completions",
+    "requestModel": "deepseek-flash",
+    "officialCurrentVersion": "DeepSeek-V4.1-Flash-1017",
+    "thinking": {
+      "type": "disabled"
+    },
+    "outputCaps": [
+      256,
+      2048,
+      256,
+      256,
+      256
+    ],
+    "price": {
+      "currency": "CNY",
+      "unit": "per million tokens",
+      "inputMissPeak": 2,
+      "outputPeak": 8,
+      "inputMissOffPeak": 1,
+      "outputOffPeak": 4,
+      "officialSource": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+      "checkedOn": "2026-11-17"
+    }
+  },
+  "execution": {
+    "processExit": 0,
+    "analyzeStatus": "completed",
+    "modelRequestCount": 4,
+    "prefilterRequests": 1,
+    "extractRequests": 1,
+    "scoreRequests": 2,
+    "tiebreakRequests": 0,
+    "paidRetries": 0,
+    "newProcessShowExit": 0,
+    "exactNewProcessReadbackMatch": true,
+    "ownerReleased": true,
+    "counts": {
+      "analysisRows": 4,
+      "receipts": 4,
+      "attempts": 4,
+      "policyRecords": 0,
+      "activeIntelSources": 0,
+      "materialVersions": 1
+    },
+    "policySkippedReason": "event_type_not_policy",
+    "unknownOutcomes": 0
+  },
+  "fees": {
+    "worstFivePlanEstimate": 0.362092,
+    "fourRequestedPlanEstimate": 0.250862,
+    "usageBasedBookedEstimate": 0.00603,
+    "currency": "CNY",
+    "supplierInvoiceActualAmount": null,
+    "costBasis": "estimated",
+    "historicalReuseReceiptCount": 0,
+    "unknownModelOutcomeCount": 0,
+    "unknownConservativeReservation": 0,
+    "poolLimit": 10,
+    "localPoolRemainingOnEstimatedAccounting": 9.99397
+  },
+  "manualReview": {
+    "historicalDateRecognized": true,
+    "gateResumptionRecognized": true,
+    "namedEntity": "SCT，CCT，MCT",
+    "isFirstParty": true,
+    "isOfficialStatement": false,
+    "eventType": "port_closure",
+    "portIds": [],
+    "timezoneExplicit": false,
+    "severity": 3,
+    "interpretation": "Historical gate resumption only; port_closure is the model taxonomy label, not a current closure assertion; empty port IDs and severity need human contextual review."
+  },
+  "preflightHistory": {
+    "oldRootKeyBalanceHttp": 401,
+    "newIsolatedKeyBalanceHttp": 200,
+    "newKeyReturnedCurrency": "CNY",
+    "authorizedCnyBalancePreflightHttp": 200,
+    "balanceCoveredWorstFiveEstimate": true,
+    "totalBalanceGetRequests": 3,
+    "extraModelDiagnostics": 0,
+    "remoteArticleFetches": 0
+  },
+  "verification": {
+    "newProcessShow": "PASS",
+    "targetedAdmissionTests": {
+      "passed": 19,
+      "failed": 0
+    },
+    "typecheckExit": 0,
+    "registrationFileLintExit": 0,
+    "previousProductGatesReused": "accepted 92/92, build and full lint; not rerun",
+    "s7": "NOT_RUN",
+    "previewRuntimeDatabaseAndConfigChanged": false,
+    "reviewedThinkingDisabledInputsUnchanged": 5,
+    "verifierAndExecutionGateFunctionsUnchanged": true
+  },
+  "rawEvidenceBoundary": "real SQLite, exact material and full execute/show stdout stay only in protected ignored run directory; no raw excerpt or key copied into Git",
+  "state": "reviewed thinking-disabled adaptation, exact one-off registration and related docs included in one local commit from 11b6a89; no push/merge/deploy/R4/R5",
+  "independentReview": "本轮独立审查限定 PASS：单条真实材料的模型调用、分析保存及退出后新进程精确读回通过，无需重跑。通过范围：4次模型调用、零付费重试，分析、保存及跨进程读回通过；0.00603 CNY为返回用量折算的估算，供应商实际账单仍未知。未通过范围：恢复与关闭尚未结构化区分、规范港口ID尚未映射、严重度3不能作为当前风险；R3整体未通过，S7 NOT_RUN。",
+  "sourceAndLogHashes": [
+    {
+      "path": "server/intel/llm/explicit-real-evidence.ts",
+      "sha256": "7a314984f49dcfa23d775d76a9c46ed6806c2a9656218b4f99e677c7f2c7eba9"
+    },
+    {
+      "path": ".tmp/shekou-real-first-run-20261117/registration-typecheck.txt",
+      "sha256": "727d6b47e3bda2adf5bb36d7f064d1134f8c3cc91e75fd79d5cfbe450699ab51"
+    },
+    {
+      "path": ".tmp/shekou-real-first-run-20261117/registration-lint.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": ".tmp/shekou-real-first-run-20261117/registration-tests.txt",
+      "sha256": "070012749226142e49aaf705fefee8ca16302679f04d3fc5bb1b4d566bbd9973"
+    },
+    {
+      "path": ".tmp/shekou-real-first-run-20261117/restart-readback-verification.json",
+      "sha256": "5921ca1c4f8628e014ef0bf6574bc8d89c8fe4d93dd8b91270d77c0d3c7501ac"
+    },
+    {
+      "path": ".tmp/shekou-real-first-run-20261117/registration-verification.json",
+      "sha256": "a8d2426956aca36c15b14f15ca0cbbf68963e58c57571e5e04bf14faefe75b42"
+    }
+  ]
+}

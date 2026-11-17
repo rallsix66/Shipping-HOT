@@ -1,13 +1,31 @@
-## 真实接纳入口与取消收尾 — 零付费实现交审，含环境绑定窄修（2026-11-17）
+## 蛇口港单条真实试跑 — 独立审查限定 PASS（2026-11-17）
+
+**本轮独立审查限定 PASS：单条真实材料的模型调用、分析保存及退出后新进程精确读回通过，无需重跑。**
+
+- 用户针对精确标题＋147字符摘录授予单次例外，随后明确“试用就用10块”；按前述两项可同额约定，独立库单次/月池均10 CNY。新key/CNY账户条件核实通过；官方高峰价2/8 CNY每百万输入/输出，五步保守plan为0.362092 CNY。不是旧USD金额换算，不扩展网站许可或其他批次。
+- 本次真实执行`shekou-1199-real-001`完成：**4模型请求（预筛1＋抽取1＋评分2），4 analysis/receipt/attempt，追加评分0、付费重试0、unknown0**；owner排空后释放。原进程退出，再用**全新CLI进程show精确读回通过**；非政策按`event_type_not_policy`跳过，policy_record=0。
+- 返回usage合计输入1959/输出264，按登记费率折算**0.00603 CNY（estimated）**；供应商实际账单仍未知，保留null，不称为实扣。历史复用费用0、未知占用0。识别2022-11-03 SCT/CCT/MCT历史恢复交提箱；模型输出`port_closure`，恢复与关闭尚未结构化区分，规范港口ID尚未映射（`ports:[]`），严重度3不能作为当前风险，不能据此判断当前封港。
+- 已导入一条真实excerpt版本并绑定实际item/version/hash、唯一目录/DB dev/ino和最终plan；仅在既有real登记常量加入该一条用户审定快照/执行锚，不用测试DI，不改verifier/去重逻辑。原件/DB/完整结果留在受限忽略目录，密钥与147字符原文不进入Git。
+- [真实结果/精确身份/费用](evidence/r3-shekou-real-first-run-20261117/README.md)、[执行确认单](evidence/r3-real-trial-preparation-20261117/README.md)。原登记lint、typecheck、专项19/19通过，已审92/92及build/full lint证据复用；本次仅同步独立审查结论、核对相关文档/JSON一致性和增量空白，完成适用的真实Neat Freak文档收尾，未重跑测试、构建、S7或模型调用。**R3整体未通过、S7 NOT_RUN**。
+- 5173工作树/构建/运行库/配置未操作；本次单条已执行完，不追加调用/新任务。本次提交以11b6a89为基线，已审关闭思考适配、精确单次例外/执行登记及对应文档纳入一次本地提交，无推送/合并/部署/R4/R5；全部证据保留。
+
+### 已审关闭思考适配记录
+
+- 代码基准/当前HEAD仍为 **`11b6a89bad0a418431647a07dee75da1f4ddbd09`**；保留上轮12项未提交文档。用户回传**前版执行确认单PASS**（费用计算、材料范围及状态记录）；既有零付费接线及环境绑定限定PASS、上轮问题CLOSED保持。用户后续回传本轮最小适配限定PASS、无需返工；原问题CLOSED保持。
+- 仅对DeepSeek官方origin的显式预筛/抽取/评分固定加入`thinking:{type:"disabled"}`；计划descriptor、语义请求身份、plan指纹、输入估算及实际HTTP JSON一致。其他服务和非显式调用保持原行为，无新配置/授权平台；输出上限256/2048/256、最多5次、付费重试0。
+- 原标题38字符＋147字符单段摘录范围/hash不变；后续按用户精确单次例外完成真实试跑，第三方许可并未取得或冒称。每请求新增31字节，四次保守费用上界**0.03762930 USD**、五次**0.05431380 USD**；0.06 USD是当时金额；后续CNY10授权及实际结果以页首为准。[更新确认单](evidence/r3-real-trial-preparation-20261117/README.md)、[最小适配及验证](evidence/r3-thinking-disabled-20261117/README.md)。
+- 以下门禁属于已审最小适配；该片没有导入材料、配置真实密钥/预算、登记真实批准或调用模型。当前实际尝试见页首，R3整体未通过、真实闭环未完成、S7 NOT_RUN。不推送/合并/部署/R4/R5。完整typecheck/lint及独立build通过，受影响专项7文件/92项通过；真实Neat Freak与文档核对完成。未受影响的既有验收复用，完整Vitest/S7本轮NOT_RUN，不宣称本轮全量门禁通过。
+
+### 已审实现及原验证证据
 
 - **本轮窄修（基线`75bab2345e1bdbfa7fe7f90238537c1424fa8678`）**：包外批准必填唯一规范运行目录/DB路径与主文件dev/ino；real plan/execute/policy-only开库前核对，owner后再核，复制到允许根下的B仍拒绝。复用owner/started/receipt，不改付费请求identity/logicalKey；真实登记为空、支出0、5173不变。[交审与验收](evidence/r3-execution-environment-20261117/README.md)。
-- 窄修门禁：frozen offline安装核对（沿用已隔离依赖，不冒称新装）、build/typecheck/lint通过；受影响专项**25/25**，完整Vitest **184 files / 2344 passed / 10 skipped / 0 failed**（新增2项）。真实Neat Freak及状态同步完成，独立审查pending；本片空白通过，历史堆叠FAIL保留，S7 NOT_RUN。
+- 窄修门禁：frozen offline安装核对（沿用已隔离依赖，不冒称新装）、build/typecheck/lint通过；受影响专项**25/25**，完整Vitest **184 files / 2344 passed / 10 skipped / 0 failed**（新增2项）。真实Neat Freak及状态同步完成，现获用户回传限定审查PASS；本片空白通过，历史堆叠FAIL保留，S7 NOT_RUN。本轮只复用这些证据，没有重跑产品门禁。
 
 - 从已独立审查通过的 `51f5ad717dc5825fbabb4b78100c575f60686ee5` 建立独立 `r3-real-ingress-20261117` 工作树 / `codex/shipping-hot-r3-real-ingress-20261117` 分支，承接上轮9项未提交文档，原副本保留。5173所用构建/运行库未操作或切换。
 - 实现单次包外审定记录适配器和显式 `--mode real` 合同；实际材料/执行批准登记仍为空，默认拒绝。绑定原使用依据、原文件与精确版本/actual payload/service；一项资讯分析用途映射四类步骤。A2仍只核验，MY-C01只作拒绝对照，不新增metadata合同，不包装私人剪藏。
 - 取消贯通CLI→pipeline→client→HTTP；HTTP等待fetch/reader取消和清理完成后才返回，receipt随后落终态。只有drain、回执/分析终态、结果文件及DBclose均成功才释放owner；未完成/落盘失败保留阻塞。最多5次、禁止付费重试、unknown保守占用、旧调用者约定不变；HTTP响应上限/超时/model规则进入plan指纹。
-- 定向找到[蛇口港运营通知摘录](evidence/r3-real-ingress-20261117/sample-shekou.md)的既有存档与精确hash，但仍缺送模依据和已存Feed/Intel精确版本；**当前没有合格可发送真实样本，不能提交真实执行审批**。港口资讯可以验分析/保存/重启读回，非政策不强求created；资格及最终payload、当前报价确定后再算五步费用，旧MY-C01金额不沿用。
-- 本轮仅原创合成资料/假Provider/fake-fetch测试，未导入真实材料、未读写真实密钥/预算、未调用真实模型或扩大抓取。专项、完整门禁及真实Neat Freak记录见[交审证据](evidence/r3-real-ingress-20261117/README.md)。执行侧实现交审不等于独立审查或R3整体PASS；**R3整体未通过、真实闭环未完成、S7 NOT_RUN**。按用户指示不重跑上轮无关浏览验收，不推送/合并/部署/R4/R5。
+- 定向找到[蛇口港运营通知摘录](evidence/r3-real-ingress-20261117/sample-shekou.md)的既有存档与精确hash，但仍缺送模原始依据；候选标题/147字符摘录和官方现价已核算，见当前确认单。获准导入后形成Intel精确版本及最终plan，不要求追齐旧Feed/article身份。港口资讯可验分析/保存/重启读回，非政策不强求created；当前没有实际发送许可，旧MY-C01金额不沿用。
+- 本轮仅原创合成资料/假Provider/fake-fetch测试，未导入真实材料、未读写真实密钥/预算、未调用真实模型或扩大抓取。专项、完整门禁及真实Neat Freak记录见[交审证据](evidence/r3-real-ingress-20261117/README.md)。上述实现现获限定独立审查PASS，不等于R3整体PASS；**R3整体未通过、真实闭环未完成、S7 NOT_RUN**。按用户指示不重跑上轮无关浏览验收，不推送/合并/部署/R4/R5。
 - 上轮`75bab234`门禁：全新frozen offline install（scripts启用）/build/typecheck/lint通过；完整Vitest **183 files / 2342 passed / 10 skipped / 0 failed**（相对已审SHA新增39测试）。HTTP集成取消4、外部依据19、real CLI拒绝4、CLI跨进程16等专项纳入全量。真实Neat Freak已执行；增量空白通过，历史origin/main堆叠仍4363处/372文件FAIL，未升级整个旧堆叠G状态。
 
 ## 本机显式分析 CLI — 零付费实现限定通过；真实试跑准备历史（2026-11-17）
@@ -20,7 +38,7 @@
 - 空白检查：本轮相对明确批准的 `781146e4` 增量通过；整个历史 `origin/main...781146e4` 实测 exit 2、4363 处/372 文件既有空白问题，保留 FAIL，不改原始材料或 hash，不宣称整个旧堆叠 G 全绿。
 - 已执行真实 Neat Freak 完整路径和盘点；文档/架构/当前缺口入口同步，AGENTS 已核对无需扩写。安装 worktree hook 提示、既有打包/工具警告、Windows skip 均留证；临时材料、崩溃标记和工作树保留，未清场。真实效果/费用、真实材料闭环、R3 整体验收继续未完成；R4/R5、合并/部署与延后事项未执行。
 - [批准合同与可复制 CLI](design/r3-explicit-analysis-cli-contract.md) / [证据与待决](evidence/r3-explicit-cli-20261117/README.md) / [真实 Neat Freak](evidence/r3-explicit-cli-20261117/closeout.md)。
-- 后续仅完成零付费、只读材料/配置核查及[真实试跑审批包](evidence/r3-real-trial-preparation-20261117/README.md)，**方案待审，未实施真实入口**。现有 CLI 仍限夹具；真实证据接纳与 timeout/cancel 贯通尚需最小改动。预选 MY-C01 仅标题索引，无送模资格，且 A2 按 metadata-only/disallowed 拒绝；保留为零调用对照，推荐另选合格可读资讯样本。精确真实版本、当前模型/价格/预算仍缺，费用只作旧价what-if；本轮未导入真实正文、未打开保留库、未改密钥/预算、未外呼。**S7 NOT_RUN、R3 真实闭环未完成**；保留 5173，不推送/合并/部署或进入 R4/R5。
+- 早期MY-C01审批研究已由页首的蛇口港确认单取代；MY-C01仅保留拒绝对照，不新增metadata送模合同、不沿用旧价或0.08 USD建议。真实版本及最终plan在获准导入后形成；当前接线限定PASS，真实接纳与执行仍未批准。
 
 ## A2 fail-closed 核验 RC tighten（无 license / 严格时间 / 素材范围）(2026-11-02)
 

@@ -1,0 +1,127 @@
+{
+  "date": "2026-11-17",
+  "timezone": "Asia/Shanghai",
+  "baseline": "11b6a89bad0a418431647a07dee75da1f4ddbd09",
+  "branch": "codex/shipping-hot-r3-real-ingress-20261117",
+  "state": "uncommitted narrow adaptation; independently accepted by user-relayed review",
+  "scope": "explicit official DeepSeek thinking disabled only",
+  "node": "24.15.0",
+  "abi": "137",
+  "pnpm": "10.30.3",
+  "inheritedDirtyFiles": 12,
+  "gates": {
+    "build": {
+      "exitCode": 0
+    },
+    "typecheck": {
+      "exitCode": 0
+    },
+    "lint": {
+      "exitCode": 0
+    },
+    "focusedFile": {
+      "passed": 20,
+      "addedTests": 5,
+      "exitCode": 0
+    },
+    "affectedTests": {
+      "files": 7,
+      "passed": 92,
+      "failed": 0,
+      "exitCode": 0
+    },
+    "install": "reused; no dependency changes",
+    "fullVitest": "NOT_RUN; unaffected baseline acceptance reused",
+    "s7": "NOT_RUN",
+    "historicalStackWhitespace": "inherited FAIL; 4363 findings/372 files, not re-run or repaired",
+    "incrementalWhitespace": {
+      "exitCode": 0
+    }
+  },
+  "regressions": [
+    "actual bounded HTTP serialized parameter on four/five complete parsed and persisted calls",
+    "old valid default-thinking plan rejected before paid claim",
+    "other-provider exact request semantics retained",
+    "mixed provider flag only on DeepSeek",
+    "non-explicit DeepSeek legacy contract retained",
+    "existing CLI restart/dedup/failed/unknown/cancellation/receipt/policy-only acceptance"
+  ],
+  "inputs": [
+    {
+      "path": "server/intel/llm/openai-compatible.ts",
+      "sha256": "34ab37068c79dbcb1a3b166ad65e7ca512858a99e5cedf886d64ff5beb539742"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis-contract.ts",
+      "sha256": "e0c517dd6c60488f65fb607a2598abc69ee4d0682881f1f7e27062e4a78a1c34"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis.ts",
+      "sha256": "10e0de9c41da2f93455d8a852b5f70ec4ade26682c927b07751b1bad432b427c"
+    },
+    {
+      "path": "server/intel/llm/analyze-pipeline.ts",
+      "sha256": "627c8217b81a7a330e4be146b5d94a179744acc4cdfea5040480ef783c177fcb"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis.test.ts",
+      "sha256": "fae75625757534a946eafe6ffd5c4f09dcc7a73157c13858f665c9b292d29e38"
+    }
+  ],
+  "logs": [
+    {
+      "path": ".tmp/thinking-disabled-20261117/build.txt",
+      "sha256": "38d6a6794256fd32c2745910623916136b8f2b08fad47a789a9eb2d9104777c1"
+    },
+    {
+      "path": ".tmp/thinking-disabled-20261117/typecheck.txt",
+      "sha256": "727d6b47e3bda2adf5bb36d7f064d1134f8c3cc91e75fd79d5cfbe450699ab51"
+    },
+    {
+      "path": ".tmp/thinking-disabled-20261117/lint.txt",
+      "sha256": "96e289e4ea102c7414def6225f210fa104067cdf07fdee3c3f93040694867192"
+    },
+    {
+      "path": ".tmp/thinking-disabled-20261117/affected-tests.txt",
+      "sha256": "8091fad16e5cd67feec37ec94c48bc0dedc305baf1ff43e99bda377f0db474a9"
+    },
+    {
+      "path": ".tmp/thinking-disabled-20261117/explicit-analysis-test.log",
+      "sha256": "5cababa68b7654da72e519e21f3b567497a465e9a81158770fb4c881b76c3c26"
+    },
+    {
+      "path": ".tmp/thinking-disabled-20261117/inherited-state.json",
+      "sha256": "3a0cf7aa65b24f651228951f4604d9a9bfb36b3ebaa1a4e6a6cd5d608929f5e8"
+    }
+  ],
+  "costProjection": {
+    "path": "docs/evidence/r3-real-trial-preparation-20261117/cost-projection.json",
+    "sha256": "ecb2431cd94aab80598ebaabe11b45994694c2ebf9169c4c1a8bcb05bb2b88ef"
+  },
+  "realAdmissionCount": 0,
+  "realExecutionApprovalCount": 0,
+  "realModelCalls": 0,
+  "realMaterialImports": 0,
+  "realSecretReadsOrWrites": 0,
+  "realBudgetWrites": 0,
+  "spend": 0,
+  "previewUntouched": true,
+  "r3OverallPass": false,
+  "independentReview": "PASS relayed by user; minimal adaptation accepted without rework; prior accepted scopes remain PASS/CLOSED",
+  "documentationVerification": {
+    "log": ".tmp/thinking-disabled-20261117/verification.json",
+    "localLinksChecked": 302,
+    "jsonAndArithmetic": "PASS",
+    "sourceAndLogHashes": "PASS",
+    "materialParagraphNotCopied": true
+  },
+  "closeout": {
+    "skill": "C:\\Users\\Administrator\\.agents\\skills\\neat-freak\\SKILL.md",
+    "inventoryExitCode": 0,
+    "finalInventoryLog": ".tmp/thinking-disabled-20261117/neat-inventory-final.txt",
+    "secretScanHits": 0,
+    "positiveControls": 7,
+    "cleanupPerformed": false,
+    "scannerLog": ".tmp/thinking-disabled-20261117/secret-scan.txt"
+  }
+}

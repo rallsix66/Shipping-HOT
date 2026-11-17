@@ -1,5 +1,7 @@
 # Feed 蛇口港运营通知摘录 — 定向只读核查
 
+> 当前单次决定（2026-11-17）：用户已就本标题＋147字符摘录授予一次试跑例外，不再要求额外第三方证明；这不等于网站许可。下文原第三方依据缺失保留为事实，不再是本次阻断理由。当前已按后续CNY10授权完成4次真实调用、保存及新进程读回；旧401只是历史前置记录，见[用户决定及实际结果](../r3-shekou-real-first-run-20261117/README.md)。
+
 2026-11-17（Asia/Shanghai）。**找到可复核的历史运营摘录；尚未确定一条已接纳、可送模的真实版本。当前发送范围为0。** 本次只查蛇口 Feed 配置、已有相关证据和明确定位的原存档，没有全源扫描、抓取、重新包装私人剪藏或打开保留库。
 
 ## 精确候选与版本边界
@@ -9,7 +11,7 @@
 - 已存详情：[ywgg-1199.html](../r1-5-4-eligibility-2026-10-12/raw-cn-p09/ywgg-1199.html)，当前 **31,963 bytes**、SHA256 **`0f5e9eb8a46f7dba5d929cc9904fc48ac5392932fc9ff7d5a8fef87136ac9c06`**。详情存在不扩大可保存或可发送范围。
 - `.bus_desc` 空白归一化后 **147字符**、UTF-8 SHA256 **`f8d7dcf3b01a29e8ec4227b2979a8f8c70d6c918c08765a183caba4d03261761`**；按现 Feed 的 `.item.text()`/空白归一化/280字符截断算法，只在内存重算得到202字符 summary，SHA256 **`187ef0a0540efc6c4ce0260387b5ca1635ad8c3a8fdec66d4ef3791ab5cf627d`**。两者不是同一段payload，不能混用hash。本轮没有把正文/摘录另存或导入新库。
 - [fetched-at.txt](../r1-5-4-eligibility-2026-10-12/raw-cn-p09/fetched-at.txt)明示2026-10-12抓取后脱敏csrf-token；相邻[sha256.txt](../r1-5-4-eligibility-2026-10-12/raw-cn-p09/sha256.txt)的列表 `89712281…`、详情 `885a7932…` 是**脱敏前**摘要，不能当作当前文件hash。上述当前字节和两种摘录hash均在新独立工作树只读重算相符。
-- [历史Feed证据](../../live-verification.md)的“S2 First Controlled Real Batch — 2026-09-11”证明当时蛇口5/5入库及重启回读，但无逐条内容/版本/hash；旧batch1/batch2隔离库当前未找到。不能据总数推定本条已存 FeedItem/article 版本。当前仍缺可核实 FeedItem ID、article version，以及本入口所需 **Intel itemId/versionId/normalized contentHash**；文件/摘录hash不冒充这些身份。
+- [历史Feed证据](../../live-verification.md)的“S2 First Controlled Real Batch — 2026-09-11”证明当时蛇口5/5入库及重启回读，但无逐条内容/版本/hash；旧batch1/batch2隔离库当前未找到。不能据总数推定本条已存 FeedItem/article 版本。本轮不要求追齐旧Feed/article ID。后续获准导入后再形成并核对 **Intel itemId/versionId/normalized contentHash** 和最终plan；文件/摘录hash不冒充这些尚未形成的身份。
 
 ## 原始使用依据与缺项
 
@@ -30,4 +32,4 @@ S4状态记录还保留真实article成功样本0、蛇口当次 `fetch_timeout/
 - 非政策港口资讯可以完成分析、持久化与进程重启读回，政策应按真实类型跳过（`event_type_not_policy`）；不为演示填造文号或强求policy created。若另要政策正向入库，应另选足够的政策原件。
 - 结果应显示原材料精确身份/可读摘录、模型/端点/prompt、四或五步实际调用数、精确回执及本次/历史/估算/unknown费用。模型实际字段和严重度由人工复核，不伪造确定数值。
 
-**当前不提交真实执行批准金额。** 该样本的送模依据、精确版本及最终payload未定，当前报价也未核实，不能用历史DeepSeek费率或MY-C01的0.08 USD替代。资格确定后，按当时报价、完整system/user、抽取输出上限与最多五次请求生成一次具体执行审批；此前支出保持0，不导入、不配置密钥/预算、不调用真实模型。
+**当前执行确认单见[单条试跑准备](../r3-real-trial-preparation-20261117/README.md)。** 后续已固定候选为对应38字符标题＋147字符单段摘录，并只读核实2026-11-17官方DeepSeek报价、完整prompt及五步费用投影；不沿用MY-C01旧例。送模原始依据仍缺，真实版本/最终plan须在获准导入后形成；本轮支出0，不导入、不登记批准、不配置密钥/预算、不调用模型。

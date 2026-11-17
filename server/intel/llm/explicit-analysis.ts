@@ -19,6 +19,7 @@ import {
   type ExplicitAnalysisRequestDescriptor,
   contractHash,
   estimateChatInputTokens,
+  explicitAnalysisThinking,
   materialReadableHash,
   narrowContentScope,
   scopedMaterialPayload,
@@ -138,10 +139,11 @@ export async function prepareExplicitAnalysis(input: PrepareExplicitAnalysisInpu
       // Extraction JSON is independently limited in bytes. Sixfold expansion bounds JSON escaping
       // of any accepted derived object, with room for normalized fixed schema keys.
       const derivedBound = spec.step.startsWith("severity") ? limits.maxExtractBytes * 6 + 4096 : 0
-      const maxInputTokens = estimateChatInputTokens(spec.prompt.text, user, service.modelName, spec.maxTokens) + derivedBound
+      const thinking = explicitAnalysisThinking(service.baseUrl)
+      const maxInputTokens = estimateChatInputTokens(spec.prompt.text, user, service.modelName, spec.maxTokens, thinking) + derivedBound
       if (maxInputTokens > limits.maxInputTokens) return { ok: false, code: "input_limit_exceeded", reason: `${spec.step} worst input exceeds the approved limit` }
       const estimatedCost = estimateTokenCost(spec.binding.model, maxInputTokens, spec.maxTokens)
-      requests.push({ ...service, providerSecretRef: spec.binding.provider.secretRef, step: spec.step, attemptIndex: spec.attemptIndex, currency: spec.binding.model.currency, promptHash: spec.prompt.hash, contentScope, evidenceFingerprint: auth.evidenceFingerprint, maxInputTokens, maxOutputTokens: spec.maxTokens, estimatedCost, capability: spec.capability, purpose: spec.purpose, attemptTag: spec.attemptTag, identity: {}, logicalKey: "" })
+      requests.push({ ...service, providerSecretRef: spec.binding.provider.secretRef, step: spec.step, attemptIndex: spec.attemptIndex, currency: spec.binding.model.currency, promptHash: spec.prompt.hash, contentScope, evidenceFingerprint: auth.evidenceFingerprint, maxInputTokens, maxOutputTokens: spec.maxTokens, ...(thinking ? { thinking } : {}), estimatedCost, capability: spec.capability, purpose: spec.purpose, attemptTag: spec.attemptTag, identity: {}, logicalKey: "" })
     }
     const worstCaseCost = Number(requests.reduce((sum, request) => sum + request.estimatedCost, 0).toFixed(8))
     if (worstCaseCost > limits.maxEstimatedCost) return { ok: false, code: "run_budget_insufficient", reason: "five-request worst estimate exceeds the explicit execution ceiling" }
@@ -159,6 +161,7 @@ export async function prepareExplicitAnalysis(input: PrepareExplicitAnalysisInpu
       modelName: request.modelName,
       promptHash: request.promptHash,
       temperature: 0,
+      ...(request.thinking ? { thinking: request.thinking } : {}),
       maxOutputTokens: request.maxOutputTokens,
       step: request.step,
       attemptIndex: request.attemptIndex,

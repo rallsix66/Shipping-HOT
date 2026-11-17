@@ -1,54 +1,133 @@
 {
-  "kind": "read_only_metadata_what_if_not_an_executable_plan",
-  "date": "2026-11-17",
-  "codeReviewBaseline": "51f5ad717dc5825fbabb4b78100c575f60686ee5",
-  "material": {
-    "catalogId": "MY-C01",
-    "locator": "/rss/channel/item[3]",
-    "responseBytes": 7619,
-    "responseSha256": "a53ae6ded69ef3a0a64bd64c8824d69392592e00a6f87a97425ea82636c4858f",
-    "titleUtf8Sha256": "82b632047519a3a89e2884da7f6acaec15f95620426eabd38a7ba10a20a7c0b0",
-    "linkUtf8Sha256": "03a4e83cacd952987e853c6c2e7716a24e3645f6483beae51f8f7334aa1dc7f8",
-    "descriptionChars": 0,
-    "normalizedContentHash": null,
-    "realAdmission": "not_granted",
-    "currentlySendable": "none",
-    "hypotheticalScope": "metadata_only_title_with_null_body",
-    "currentA2Contract": "disallowed maps to no sendable scope; metadata contract change would require separate review"
+  "schema": "shipping-hot-actual-single-run-plan-projection-v1",
+  "authorization": "user exact-material one-off exception + explicit CNY10 run/pool authorization",
+  "executionId": "shekou-1199-real-001",
+  "actualPlanFingerprint": "3a75058e40852a96f5792c05a398f32712e15852738989ba0f17428284ffd65d",
+  "materialRef": {
+    "itemId": "390f7235-9fc0-4b5f-a5ed-8b4b05bedad0",
+    "versionId": "49fece2b-56e2-40f3-9635-7131078250f7",
+    "contentHash": "cb783ed3aa6d299974d42bba8c5cc13382b73da16bd2a38bbbaaf4d3985f436f"
   },
-  "proposedModelName": "deepseek-v4-flash",
-  "currentModelAvailabilityVerified": false,
-  "historicalPriceOnly": {
-    "source": "server/providers/translation/deepseek-provider.ts:10-20",
-    "reference": "deepseek-official-2026-09-02",
-    "currency": "USD",
-    "inputPerMillionCacheMissPeak": 0.44,
-    "outputPerMillionPeak": 1.32,
-    "currentQuoteVerified": false
+  "title": {
+    "chars": 38,
+    "sha256": "a4c9f5e1f41768584948b4ae30d06d3bffe5be53c5a548dd4c1dd6b249bf5a43"
   },
-  "estimation": {
-    "fullSerializedChatUtf8BytesPlusFraming": 128,
-    "derivedExtractionExpansionForEachScore": 53248,
-    "maxInputTokensPerStep": 65536,
+  "excerpt": {
+    "chars": 147,
+    "sha256": "f8d7dcf3b01a29e8ec4227b2979a8f8c70d6c918c08765a183caba4d03261761"
+  },
+  "payloadHash": "bf7a9877512719ea149f6399a76d0da8616965d0a64dbccc7bed5abde2ad360a",
+  "source": "pinned /ywgg/1199 archive; no remote article fetch",
+  "currency": "CNY",
+  "pricing": {
+    "currency": "CNY",
+    "unit": "per million tokens",
+    "inputMissPeak": 2,
+    "outputPeak": 8,
+    "inputMissOffPeak": 1,
+    "outputOffPeak": 4,
+    "officialSource": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+    "checkedOn": "2026-11-17"
+  },
+  "limits": {
+    "maxInputTokens": 65536,
+    "prefilterMaxTokens": 256,
+    "extractMaxTokens": 2048,
+    "severityMaxTokens": 256,
     "maxExtractBytes": 8192,
-    "maximumRequests": 5,
-    "automaticOrAdditionalPaidRetries": 0
+    "maxEstimatedCost": 10,
+    "timeoutMs": 30000,
+    "maxResponseBytes": 262144
   },
-  "steps": [
-    { "step": "prefilter", "inputBound": 887, "outputCap": 256, "promptSha256": "8e2ec3066fbdf01ad27b64cfb56a70e6cc0461b41e7d7665bc3cf70c9077a7cd", "historicalUsdEstimate": 0.00072820 },
-    { "step": "extract", "inputBound": 3267, "outputCap": 2048, "promptSha256": "4a8ac43c50846774b0be6d22009734f11a32b92e9c2880997da76142ec89c5f7", "historicalUsdEstimate": 0.00414084 },
-    { "step": "severity", "attemptIndex": 1, "inputBound": 54176, "outputCap": 256, "promptSha256": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0", "historicalUsdEstimate": 0.02417536 },
-    { "step": "severity", "attemptIndex": 2, "inputBound": 54176, "outputCap": 256, "promptSha256": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0", "historicalUsdEstimate": 0.02417536 },
-    { "step": "severity_tiebreak", "attemptIndex": 3, "inputBound": 54176, "outputCap": 256, "promptSha256": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0", "historicalUsdEstimate": 0.02417536 }
+  "requests": [
+    {
+      "step": "prefilter",
+      "attemptIndex": 1,
+      "inputBound": 1303,
+      "outputCap": 256,
+      "promptHash": "8e2ec3066fbdf01ad27b64cfb56a70e6cc0461b41e7d7665bc3cf70c9077a7cd",
+      "thinking": {
+        "type": "disabled"
+      },
+      "peakEstimatedCny": 0.004654,
+      "offPeakEstimatedCny": 0.002327
+    },
+    {
+      "step": "extract",
+      "attemptIndex": 1,
+      "inputBound": 3682,
+      "outputCap": 2048,
+      "promptHash": "4a8ac43c50846774b0be6d22009734f11a32b92e9c2880997da76142ec89c5f7",
+      "thinking": {
+        "type": "disabled"
+      },
+      "peakEstimatedCny": 0.023748,
+      "offPeakEstimatedCny": 0.011874
+    },
+    {
+      "step": "severity",
+      "attemptIndex": 1,
+      "inputBound": 54591,
+      "outputCap": 256,
+      "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+      "thinking": {
+        "type": "disabled"
+      },
+      "peakEstimatedCny": 0.11123,
+      "offPeakEstimatedCny": 0.055615
+    },
+    {
+      "step": "severity",
+      "attemptIndex": 2,
+      "inputBound": 54591,
+      "outputCap": 256,
+      "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+      "thinking": {
+        "type": "disabled"
+      },
+      "peakEstimatedCny": 0.11123,
+      "offPeakEstimatedCny": 0.055615
+    },
+    {
+      "step": "severity_tiebreak",
+      "attemptIndex": 3,
+      "inputBound": 54591,
+      "outputCap": 256,
+      "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+      "thinking": {
+        "type": "disabled"
+      },
+      "peakEstimatedCny": 0.11123,
+      "offPeakEstimatedCny": 0.055615
+    }
   ],
-  "fourRequestsHistoricalUsd": 0.05321976,
-  "fiveRequestsHistoricalUsd": 0.07739512,
-  "allStepsAtInputCapHistoricalUsdEnvelope": 0.14823424,
-  "conditionalProposedRunCapUsd": 0.08,
-  "conditionalRunCapRequires": "separately approved metadata scope contract change, current verified rates no higher than snapshot, identical title-only payload/model/prompts/limits, real admission, explicit spending approval and monthly availability",
-  "recommendedPaidExecutionForThisMaterial": false,
-  "currentlyApprovedRealSpend": 0,
-  "currentRealPricesMonthlyBudgetAndRemaining": null,
-  "modelCallsInThisPreparation": 0,
-  "realImportsInThisPreparation": 0
+  "usualCompleteFour": {
+    "requestCount": 4,
+    "inputBound": 114167,
+    "outputCap": 2816,
+    "peakEstimatedCny": 0.250862,
+    "offPeakEstimatedCny": 0.125431
+  },
+  "maximumFive": {
+    "requestCount": 5,
+    "inputBound": 168758,
+    "outputCap": 3072,
+    "peakEstimatedCny": 0.362092,
+    "offPeakEstimatedCny": 0.181046
+  },
+  "actualResult": {
+    "modelRequests": 4,
+    "usageBasedEstimateCny": 0.00603,
+    "supplierInvoiceActualAmount": null,
+    "unknownOutcomes": 0,
+    "newProcessReadback": "PASS"
+  },
+  "configuredBudget": {
+    "singleExecutionCeiling": 10,
+    "monthlyPool": 10,
+    "currency": "CNY",
+    "approved": true,
+    "configured": true
+  },
+  "caveat": "Plan byte-based conservative reservation is not actual token usage or a supplier invoice; the token-folded cost remains estimated."
 }

@@ -5,6 +5,7 @@ import type { IntelAnalysisStep } from "#/database/intel-analysis"
 import { licensedBlocks } from "#/intel/content-license"
 import type { IntelMaterial } from "#/intel/material-read"
 import { stableJson } from "#/intel/llm/receipts"
+import type { OpenAiChatRequest } from "#/intel/llm/openai-compatible"
 
 export interface AnalyzeStepService {
   providerId: string
@@ -68,6 +69,7 @@ export interface ExplicitAnalysisRequestDescriptor {
   evidenceFingerprint: string
   maxInputTokens: number
   maxOutputTokens: number
+  thinking?: OpenAiChatRequest["thinking"]
   estimatedCost: number
   capability: "intel_prefilter" | "intel_extract"
   purpose: string
@@ -126,9 +128,14 @@ export function scopedMaterialPayload(material: IntelMaterial, allowed: IntelCon
   return { title: material.title, bodyText: blocks.filter(block => block.type !== "title").map(block => block.text).join("") || null }
 }
 
+/** This slice pins DeepSeek only; it adds no setting and leaves other services unchanged. */
+export function explicitAnalysisThinking(baseUrl: string): OpenAiChatRequest["thinking"] {
+  return new URL(baseUrl).origin === "https://api.deepseek.com" ? { type: "disabled" } : undefined
+}
+
 /** Deliberately conservative byte bound over the full serialized system/user request, plus framing. */
-export function estimateChatInputTokens(system: string, user: string, modelName: string, maxTokens: number): number {
-  return Buffer.byteLength(JSON.stringify({ model: modelName, temperature: 0, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: user }] }), "utf8") + 128
+export function estimateChatInputTokens(system: string, user: string, modelName: string, maxTokens: number, thinking?: OpenAiChatRequest["thinking"]): number {
+  return Buffer.byteLength(JSON.stringify({ model: modelName, temperature: 0, max_tokens: maxTokens, ...(thinking ? { thinking } : {}), messages: [{ role: "system", content: system }, { role: "user", content: user }] }), "utf8") + 128
 }
 
 export function materialReadableHash(material: IntelMaterial): string {

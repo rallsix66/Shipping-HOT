@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import { Buffer } from "node:buffer"
 import NativeDatabase from "better-sqlite3"
 import { createDatabase } from "db0"
 import { afterEach, describe, expect, it } from "vitest"
@@ -10,10 +11,16 @@ import { licensedBlocks } from "#/intel/content-license"
 import { intelSourceSeeds } from "#/intel/sources"
 import { createPaidClaimBudgetResolver } from "#/services/shared-llm-budget-settings"
 import { resolveSharedLlmBudgetGate } from "#/intel/llm/shared-budget"
-import { ProviderRejectedError } from "#/intel/llm/receipts"
+import { ProviderRejectedError, logicalKeyFor } from "#/intel/llm/receipts"
 import { type AnalyzeStepAuthorizer, type ExplicitAnalysisPlan, executeExplicitAnalysis, prepareExplicitAnalysis } from "#/intel/llm/explicit-analysis"
 import type { OpenAiChatRequest, OpenAiCompatibleTransport } from "#/intel/llm/openai-compatible"
 import type { SecretStore } from "#/providers/contracts"
+import { contractHash, estimateChatInputTokens, scopedMaterialPayload } from "#/intel/llm/explicit-analysis-contract"
+import { EXTRACT_PROMPT, PREFILTER_PROMPT, SEVERITY_SCORE_PROMPT, buildExtractUserMessage, buildPrefilterUserMessage, buildSeverityUserMessage } from "#/intel/industry/prompts"
+import { readIntelMaterial } from "#/intel/material-read"
+import { estimateTokenCost } from "#/intel/llm/registry"
+import { createBoundedOpenAiHttpTransport } from "#/intel/llm/openai-compatible-http"
+import { runOfflineAnalyze } from "#/intel/llm/analyze-pipeline"
 
 const NOW = "2026-11-17T04:00:00.000Z"
 const cleanup: Array<() => void> = []
@@ -43,7 +50,7 @@ const extracted = {
 const score = JSON.stringify({ dimensions: { impact: 4, scope: 4, urgency: 4, actionability: 4 }, rumourOnly: false })
 const allow: AnalyzeStepAuthorizer = async () => ({ ok: true, allowedScope: "excerpt", evidenceFingerprint: "verified-fixture-review-1" })
 
-async function setup(options: { monthly?: number, scope?: "metadata_only" | "excerpt" | "full_text", catalogId?: string } = {}) {
+async function setup(options: { monthly?: number, scope?: "metadata_only" | "excerpt" | "full_text", catalogId?: string, baseUrl?: string, modelName?: string } = {}) {
   const native = new NativeDatabase(":memory:")
   cleanup.push(() => native.close())
   const db = createDatabase({ name: "sqlite", dialect: "sqlite", getInstance: () => native, exec: (sql: string) => native.exec(sql), prepare: (sql: string) => {
@@ -63,9 +70,9 @@ async function setup(options: { monthly?: number, scope?: "metadata_only" | "exc
   const values = new Map<string, string>()
   const secretStore: SecretStore = { get: async id => values.get(id), set: async (id, value) => void values.set(id, value), delete: async id => void values.delete(id), has: async id => values.has(id), source: async () => "file" }
   const registry = new LlmRegistryRepository(db)
-  const provider = await registry.createProvider({ id: "fixture-explicit", name: "Fixture only", baseUrl: "https://fixture.example.test/v1" })
+  const provider = await registry.createProvider({ id: "fixture-explicit", name: "Fixture only", baseUrl: options.baseUrl ?? "https://fixture.example.test/v1" })
   await secretStore.set(provider.secretRef, "fixture-only-test-key")
-  const model = await registry.createModel({ providerId: provider.id, modelName: "fixture-model", purpose: "chat", currency: "USD", unitPriceIn: 1, unitPriceOut: 2 })
+  const model = await registry.createModel({ providerId: provider.id, modelName: options.modelName ?? "fixture-model", purpose: "chat", currency: "USD", unitPriceIn: 1, unitPriceOut: 2 })
   await registry.upsertBinding({ step: "prefilter", modelId: model.id, updatedBy: "fixture" })
   await registry.upsertBinding({ step: "extract", modelId: model.id, updatedBy: "fixture" })
   const resolveClaimConfig = createPaidClaimBudgetResolver({ mode: "registry", overridePool: resolveSharedLlmBudgetGate(options.monthly ?? 10, "USD") })
@@ -81,7 +88,7 @@ async function setup(options: { monthly?: number, scope?: "metadata_only" | "exc
     },
   }
   const base = { db, intelRepo: repo, itemId: saved.itemId, versionId: saved.versionId, authorize: allow, limits: { maxEstimatedCost: 1 }, resolveClaimConfig, now: () => new Date(NOW) }
-  return { native, db, repo, saved, body, contentHash, secretStore, registry, provider, model, inputs, transport, base }
+  return { native, db, repo, saved, body, contentHash, secretStore, registry, provider, model, inputs, scripts, transport, base }
 }
 
 async function planned(h: Awaited<ReturnType<typeof setup>>): Promise<ExplicitAnalysisPlan> {
@@ -91,7 +98,160 @@ async function planned(h: Awaited<ReturnType<typeof setup>>): Promise<ExplicitAn
   return prepared.plan
 }
 
+/** Recreate the prior persisted request contract, rather than merely corrupting its plan hash. */
+async function legacyPlanWithoutThinking(h: Awaited<ReturnType<typeof setup>>, current: ExplicitAnalysisPlan): Promise<ExplicitAnalysisPlan> {
+  const read = await readIntelMaterial(h.repo, h.saved.itemId, h.saved.versionId)
+  if (!read.ok) throw new Error(read.code)
+  const legacy = structuredClone(current)
+  const payload = scopedMaterialPayload(read.material, legacy.requests[0]!.contentScope)
+  for (const descriptor of legacy.requests) {
+    delete descriptor.thinking
+    const prompt = descriptor.step === "prefilter" ? PREFILTER_PROMPT : descriptor.step === "extract" ? EXTRACT_PROMPT : SEVERITY_SCORE_PROMPT
+    const user = descriptor.step === "prefilter"
+      ? buildPrefilterUserMessage({ ...payload, contentMissing: !payload.bodyText })
+      : descriptor.step === "extract" ? buildExtractUserMessage(payload) : buildSeverityUserMessage({ ...payload, extract: null, attemptIndex: descriptor.attemptIndex })
+    const derived = descriptor.step.startsWith("severity") ? legacy.limits.maxExtractBytes * 6 + 4096 : 0
+    descriptor.maxInputTokens = estimateChatInputTokens(prompt.text, user, descriptor.modelName, descriptor.maxOutputTokens) + derived
+    descriptor.estimatedCost = estimateTokenCost(h.model, descriptor.maxInputTokens, descriptor.maxOutputTokens)
+  }
+  const semantics = legacy.requests.map(descriptor => ({
+    contract: "shipping-explicit-analysis-request-v1",
+    itemId: legacy.itemId,
+    versionId: legacy.versionId,
+    contentHash: legacy.contentHash,
+    payload,
+    baseUrl: descriptor.baseUrl,
+    modelName: descriptor.modelName,
+    promptHash: descriptor.promptHash,
+    temperature: 0,
+    maxOutputTokens: descriptor.maxOutputTokens,
+    step: descriptor.step,
+    attemptIndex: descriptor.attemptIndex,
+  }))
+  const extractRequestFingerprint = contractHash(semantics[1])
+  for (const [index, descriptor] of legacy.requests.entries()) {
+    descriptor.identity = { contract: "shipping-explicit-analysis-request-v1", requestFingerprint: contractHash({ ...semantics[index], ...(descriptor.step.startsWith("severity") ? { extractRequestFingerprint } : {}) }), step: descriptor.step, attemptIndex: descriptor.attemptIndex }
+    descriptor.logicalKey = logicalKeyFor({ providerId: descriptor.providerSecretRef, model: descriptor.modelName, capability: descriptor.capability, purpose: descriptor.purpose, identity: descriptor.identity, attemptTag: descriptor.attemptTag, estimatedCost: descriptor.estimatedCost })
+  }
+  legacy.requestFingerprint = contractHash(legacy.requests.map(descriptor => descriptor.identity))
+  legacy.worstCaseCost = Number(legacy.requests.reduce((sum, descriptor) => sum + descriptor.estimatedCost, 0).toFixed(8))
+  const { fingerprint: _fingerprint, ...core } = legacy
+  legacy.fingerprint = contractHash(core)
+  return legacy
+}
+
 describe("explicit fixture execution contract", () => {
+  it.each([false, true])("serializes DeepSeek thinking disabled through the bounded fake HTTP transport and persists the complete chain (tiebreak=%s)", async (tiebreak) => {
+    // The official endpoint is only a request-identity string; fetch below is injected and never networks.
+    const h = await setup({ baseUrl: "https://api.deepseek.com", modelName: "deepseek-flash" })
+    const plan = await planned(h)
+    if (tiebreak) {
+      h.scripts[2] = JSON.stringify({ dimensions: { impact: 0, scope: 0, urgency: 0, actionability: 0 }, rumourOnly: false })
+      h.scripts[3] = JSON.stringify({ dimensions: { impact: 10, scope: 10, urgency: 10, actionability: 10 }, rumourOnly: false })
+    }
+    const serialized: string[] = []
+    const sent: OpenAiChatRequest[] = []
+    const transport = createBoundedOpenAiHttpTransport({
+      baseUrl: h.provider.baseUrl,
+      timeoutMs: plan.httpPolicy.timeoutMs,
+      maxResponseBytes: plan.httpPolicy.maxResponseBytes,
+      fetch: async (_input, init) => {
+        const wire = String(init?.body)
+        const request = JSON.parse(wire) as OpenAiChatRequest
+        serialized.push(wire)
+        sent.push(request)
+        return new Response(JSON.stringify({ id: `authored-deepseek-${sent.length}`, model: request.model, choices: [{ message: { role: "assistant", content: h.scripts[sent.length - 1] ?? score }, finish_reason: "stop" }], usage: { prompt_tokens: 100, completion_tokens: 60, total_tokens: 160 } }), { status: 200, headers: { "content-type": "application/json" } })
+      },
+    })
+    const runId = tiebreak ? "deepseek-disabled-five" : "deepseek-disabled-four"
+    const result = await executeExplicitAnalysis({ ...h.base, plan, transport, secretStore: h.secretStore, runId, isFixture: true })
+    expect(result).toHaveProperty("analyze.ok", true)
+    expect(result).toHaveProperty("analyze.extract.eventType", "port_congestion")
+    expect(result).toHaveProperty("policySkippedReason", "policy_auto_disabled")
+    const expectedCalls = tiebreak ? 5 : 4
+    expect(sent).toHaveLength(expectedCalls)
+    expect(transport.isDrained?.()).toBe(true)
+    for (const [index, request] of sent.entries()) {
+      const descriptor = plan.requests[index]!
+      expect(request.thinking).toEqual({ type: "disabled" })
+      expect(descriptor.thinking).toEqual({ type: "disabled" })
+      expect(request).not.toHaveProperty("reasoning_effort")
+      expect(request.max_tokens).toBe(descriptor.maxOutputTokens)
+      expect(request.temperature).toBe(0)
+      expect(serialized[index]).toContain("\"thinking\":{\"type\":\"disabled\"}")
+      // Recreate the plan's complete serialized request, replacing the unknown future extract
+      // with null only for its independently bounded scoring input projection.
+      const projected = structuredClone(request)
+      if (descriptor.step.startsWith("severity")) {
+        const user = JSON.parse(projected.messages[1]!.content)
+        user.extract = null
+        projected.messages[1]!.content = JSON.stringify(user)
+      }
+      const derived = descriptor.step.startsWith("severity") ? plan.limits.maxExtractBytes * 6 + 4096 : 0
+      expect(descriptor.maxInputTokens).toBe(Buffer.byteLength(JSON.stringify(projected), "utf8") + 128 + derived)
+    }
+    const rows = await new IntelAnalysisRepository(h.db).listForVersion(h.saved.itemId, h.saved.versionId)
+    expect(rows).toHaveLength(expectedCalls)
+    expect(rows.every(row => row.status === "completed" && row.runId === runId && row.receiptId && row.modelName === "deepseek-flash")).toBe(true)
+    const persistedExtract = rows.find(row => row.step === "extract")!
+    expect(JSON.parse(persistedExtract.outputJson!)).toHaveProperty("extract.numbers.waitingDays", "3")
+    expect(h.native.prepare("SELECT COUNT(*) n FROM paid_receipt_attempt").get()).toEqual({ n: expectedCalls })
+    if (tiebreak) {
+      expect(result).toHaveProperty("analyze.severity.aggregation", "median3")
+      expect(rows.filter(row => row.step === "severity_tiebreak")).toHaveLength(1)
+    }
+  })
+
+  it("changes the DeepSeek request/plan identities and refuses a validly hashed prior plan before any paid call", async () => {
+    const h = await setup({ baseUrl: "https://api.deepseek.com", modelName: "deepseek-flash" })
+    const plan = await planned(h)
+    const previous = await legacyPlanWithoutThinking(h, plan)
+    expect(previous.fingerprint).not.toBe(plan.fingerprint)
+    expect(previous.requestFingerprint).not.toBe(plan.requestFingerprint)
+    for (const [index, descriptor] of plan.requests.entries()) {
+      expect(descriptor.thinking).toEqual({ type: "disabled" })
+      expect(previous.requests[index]).not.toHaveProperty("thinking")
+      expect(descriptor.logicalKey).not.toBe(previous.requests[index]!.logicalKey)
+      expect(descriptor.maxInputTokens).toBeGreaterThan(previous.requests[index]!.maxInputTokens)
+    }
+    expect(await executeExplicitAnalysis({ ...h.base, plan: previous, transport: h.transport, secretStore: h.secretStore, runId: "old-deepseek-plan", isFixture: true })).toMatchObject({ ok: false, code: "plan_changed" })
+    expect(h.inputs).toHaveLength(0)
+    expect(h.native.prepare("SELECT COUNT(*) n FROM paid_receipt").get()).toEqual({ n: 0 })
+    expect(h.native.prepare("SELECT COUNT(*) n FROM paid_receipt_attempt").get()).toEqual({ n: 0 })
+  })
+
+  it("keeps other-provider explicit request semantics unchanged while only DeepSeek steps receive the fixed parameter", async () => {
+    const ordinary = await setup()
+    const ordinaryPlan = await planned(ordinary)
+    const ordinaryPrevious = await legacyPlanWithoutThinking(ordinary, ordinaryPlan)
+    expect(ordinaryPlan.requests.every(descriptor => !("thinking" in descriptor))).toBe(true)
+    expect(ordinaryPlan.fingerprint).toBe(ordinaryPrevious.fingerprint)
+    expect(ordinaryPlan.requests.map(descriptor => descriptor.logicalKey)).toEqual(ordinaryPrevious.requests.map(descriptor => descriptor.logicalKey))
+
+    const h = await setup({ baseUrl: "https://api.deepseek.com", modelName: "deepseek-flash" })
+    const other = await h.registry.createProvider({ id: "fixture-second-provider", name: "Authored second provider", baseUrl: "https://other.fixture.invalid/v1" })
+    await h.secretStore.set(other.secretRef, "authored-second-fixture-key")
+    // A model name alone must not activate DeepSeek parameters for another service origin.
+    const otherModel = await h.registry.createModel({ providerId: other.id, modelName: "deepseek-flash", purpose: "chat", currency: "USD", unitPriceIn: 1, unitPriceOut: 2 })
+    await h.registry.upsertBinding({ step: "extract", modelId: otherModel.id, updatedBy: "fixture-test" })
+    const plan = await planned(h)
+    const result = await executeExplicitAnalysis({ ...h.base, plan, transport: h.transport, secretStore: h.secretStore, runId: "mixed-provider-thinking", isFixture: true })
+    expect(result).toHaveProperty("analyze.ok", true)
+    expect(h.inputs).toHaveLength(4)
+    expect(h.inputs[0]!.thinking).toEqual({ type: "disabled" })
+    expect(h.inputs.slice(1).every(request => !("thinking" in request))).toBe(true)
+    expect(plan.requests.slice(1).every(descriptor => !("thinking" in descriptor))).toBe(true)
+  })
+
+  it("leaves the non-explicit offline DeepSeek request contract unchanged", async () => {
+    const h = await setup({ baseUrl: "https://api.deepseek.com", modelName: "deepseek-flash" })
+    const result = await runOfflineAnalyze({ db: h.db, intelRepo: h.repo, secretStore: h.secretStore, transport: h.transport, itemId: h.saved.itemId, versionId: h.saved.versionId, modelUseLicense: { itemId: h.saved.itemId, versionId: h.saved.versionId, contentHash: h.contentHash, permitted: true }, resolveClaimConfig: h.base.resolveClaimConfig, now: h.base.now })
+    expect(result.ok).toBe(true)
+    expect(h.inputs).toHaveLength(4)
+    expect(h.inputs.every(request => !("thinking" in request))).toBe(true)
+    expect(h.inputs.every(request => !("max_tokens" in request))).toBe(true)
+  })
+
   it("pins the HTTP response/model policy in the plan and forwards caller cancellation through the client", async () => {
     const h = await setup()
     const plan = await planned(h)
