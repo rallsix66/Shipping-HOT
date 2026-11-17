@@ -1,11 +1,14 @@
-## 真实接纳入口与取消收尾 — 零付费实现交审（2026-11-17）
+## 真实接纳入口与取消收尾 — 零付费实现交审，含环境绑定窄修（2026-11-17）
+
+- **本轮窄修（基线`75bab2345e1bdbfa7fe7f90238537c1424fa8678`）**：包外批准必填唯一规范运行目录/DB路径与主文件dev/ino；real plan/execute/policy-only开库前核对，owner后再核，复制到允许根下的B仍拒绝。复用owner/started/receipt，不改付费请求identity/logicalKey；真实登记为空、支出0、5173不变。[交审与验收](evidence/r3-execution-environment-20261117/README.md)。
+- 窄修门禁：frozen offline安装核对（沿用已隔离依赖，不冒称新装）、build/typecheck/lint通过；受影响专项**25/25**，完整Vitest **184 files / 2344 passed / 10 skipped / 0 failed**（新增2项）。真实Neat Freak及状态同步完成，独立审查pending；本片空白通过，历史堆叠FAIL保留，S7 NOT_RUN。
 
 - 从已独立审查通过的 `51f5ad717dc5825fbabb4b78100c575f60686ee5` 建立独立 `r3-real-ingress-20261117` 工作树 / `codex/shipping-hot-r3-real-ingress-20261117` 分支，承接上轮9项未提交文档，原副本保留。5173所用构建/运行库未操作或切换。
 - 实现单次包外审定记录适配器和显式 `--mode real` 合同；实际材料/执行批准登记仍为空，默认拒绝。绑定原使用依据、原文件与精确版本/actual payload/service；一项资讯分析用途映射四类步骤。A2仍只核验，MY-C01只作拒绝对照，不新增metadata合同，不包装私人剪藏。
 - 取消贯通CLI→pipeline→client→HTTP；HTTP等待fetch/reader取消和清理完成后才返回，receipt随后落终态。只有drain、回执/分析终态、结果文件及DBclose均成功才释放owner；未完成/落盘失败保留阻塞。最多5次、禁止付费重试、unknown保守占用、旧调用者约定不变；HTTP响应上限/超时/model规则进入plan指纹。
 - 定向找到[蛇口港运营通知摘录](evidence/r3-real-ingress-20261117/sample-shekou.md)的既有存档与精确hash，但仍缺送模依据和已存Feed/Intel精确版本；**当前没有合格可发送真实样本，不能提交真实执行审批**。港口资讯可以验分析/保存/重启读回，非政策不强求created；资格及最终payload、当前报价确定后再算五步费用，旧MY-C01金额不沿用。
 - 本轮仅原创合成资料/假Provider/fake-fetch测试，未导入真实材料、未读写真实密钥/预算、未调用真实模型或扩大抓取。专项、完整门禁及真实Neat Freak记录见[交审证据](evidence/r3-real-ingress-20261117/README.md)。执行侧实现交审不等于独立审查或R3整体PASS；**R3整体未通过、真实闭环未完成、S7 NOT_RUN**。按用户指示不重跑上轮无关浏览验收，不推送/合并/部署/R4/R5。
-- 本片门禁：全新frozen offline install（scripts启用）/build/typecheck/lint通过；完整Vitest **183 files / 2342 passed / 10 skipped / 0 failed**（相对已审SHA新增39测试）。HTTP集成取消4、外部依据19、real CLI拒绝4、CLI跨进程16等专项纳入全量。真实Neat Freak已执行；增量空白通过，历史origin/main堆叠仍4363处/372文件FAIL，未升级整个旧堆叠G状态。
+- 上轮`75bab234`门禁：全新frozen offline install（scripts启用）/build/typecheck/lint通过；完整Vitest **183 files / 2342 passed / 10 skipped / 0 failed**（相对已审SHA新增39测试）。HTTP集成取消4、外部依据19、real CLI拒绝4、CLI跨进程16等专项纳入全量。真实Neat Freak已执行；增量空白通过，历史origin/main堆叠仍4363处/372文件FAIL，未升级整个旧堆叠G状态。
 
 ## 本机显式分析 CLI — 零付费实现限定通过；真实试跑准备历史（2026-11-17）
 

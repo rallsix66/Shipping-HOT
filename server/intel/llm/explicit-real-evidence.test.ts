@@ -1,7 +1,7 @@
 /** All records/files below are authored simulations, never real approval or imported material. */
 import { randomUUID } from "node:crypto"
-import { mkdirSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs"
+import { join, normalize } from "node:path"
 import { describe, expect, it, vi } from "vitest"
 import type { IntelItemRecord, IntelRepository, IntelSourceRecord, IntelVersionRecord } from "#/database/intel"
 import { licensedBlocks } from "#/intel/content-license"
@@ -40,6 +40,12 @@ function setup() {
     reviewedBy: "offline test reviewer",
     externalDecisionRef: "authored-test-decision-not-real",
     approvedAt: "2026-11-16T00:00:00Z",
+    // This unit test never opens SQLite; the separate environment regression uses an actual fixture DB.
+    runtimeBinding: {
+      directoryRealPath: normalize(realpathSync.native(directory)),
+      databaseRealPath: normalize(realpathSync.native(materialPath)),
+      databaseIdentity: { dev: statSync(materialPath, { bigint: true }).dev.toString(), ino: statSync(materialPath, { bigint: true }).ino.toString() },
+    },
     originalUseBasis: { path: basisPath, sha256: evidenceFileHash("Authored offline simulation of an external decision; NOT production authorization."), summary: "Test simulation covering the unified analysis purpose" },
     originalMaterial: { path: materialPath, sha256: evidenceFileHash(body), locator: "authored paragraph" },
     sourceCatalogId: source.catalogId,

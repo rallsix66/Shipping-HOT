@@ -11,7 +11,7 @@ import { IntelRepository } from "../server/database/intel"
 import { IntelAnalysisRepository } from "../server/database/intel-analysis"
 import { FileSecretStore } from "../server/secrets/file-secret-store"
 import { createExplicitEvidenceAuthorizer, evidenceFileHash } from "../server/intel/llm/explicit-evidence"
-import { checkReviewedRealExecution, createReviewedRealEvidenceAuthorizer, getApprovedRealAdmission } from "../server/intel/llm/explicit-real-evidence"
+import { checkReviewedRealExecution, checkReviewedRealRuntime, createReviewedRealEvidenceAuthorizer, getApprovedRealAdmission } from "../server/intel/llm/explicit-real-evidence"
 import { executeExplicitAnalysis, prepareExplicitAnalysis } from "../server/intel/llm/explicit-analysis"
 import type { ExplicitAnalysisPlan } from "../server/intel/llm/explicit-analysis"
 import { readExplicitAnalysisResult } from "../server/intel/llm/explicit-analysis-readback"
@@ -245,24 +245,39 @@ function fixtureTransport(directory: string, executionId: string, scenario: stri
   }
 }
 
-export async function runExplicitAnalysisCli(args: string[]): Promise<unknown> {
+/** Test dependencies are in-process only; JSON, flags and env cannot supply authority. */
+export interface ExplicitCliDependencies {
+  getApproval?: typeof getApprovedRealAdmission
+  transport?: OpenAiCompatibleTransport
+  openDatabase?: typeof openExplicitFixtureDatabase
+  now?: () => Date
+}
+
+export async function runExplicitAnalysisCli(args: string[], dependencies: ExplicitCliDependencies = {}): Promise<unknown> {
   const { command, values, executionId, mode } = parseArgs(args)
   const directory = await explicitRuntimeDirectory(values.get("--directory")!)
   const { marker, hash: markerHash } = mode === "fixture" ? await readFixtureMarker(directory) : await readRealMarker(directory)
-  const clock = mode === "fixture" ? fixtureNow : () => new Date()
+  const clock = mode === "fixture" ? fixtureNow : dependencies.now ?? (() => new Date())
+  const approvalSource = dependencies.getApproval ?? getApprovedRealAdmission
+  const openDatabase = dependencies.openDatabase ?? openExplicitFixtureDatabase
   const isFixture = marker.fixture
   const authorizeFor = (intelRepo: IntelRepository) => marker.fixture
     ? createExplicitEvidenceAuthorizer({ mode: "fixture", intelRepo, bundlePath: resolve(directory, marker.bundleFile), bundleSha256: marker.bundleSha256, reviewPath: resolve(directory, marker.reviewFile), reviewSha256: marker.reviewSha256, now: clock })
-    : createReviewedRealEvidenceAuthorizer({ intelRepo, approvalId: marker.approvalId, bundlePath: resolve(directory, marker.bundleFile), bundleSha256: marker.bundleSha256, now: clock })
+    : createReviewedRealEvidenceAuthorizer({ intelRepo, approvalId: marker.approvalId, bundlePath: resolve(directory, marker.bundleFile), bundleSha256: marker.bundleSha256, now: clock, getApproval: approvalSource })
   const operationDirectory = resolve(directory, "operations")
   const planPath = resolve(operationDirectory, `${executionId}.plan.json`)
   const startedPath = resolve(operationDirectory, `${executionId}.started.json`)
   const resultPath = resolve(operationDirectory, `${executionId}.result.json`)
   const databasePath = resolve(directory, marker.database)
-  const show = async (envelope: ExecutionEnvelope) => {
-    const { native, db } = openExplicitFixtureDatabase(databasePath, true)
+  const approvedDatabase = async (): Promise<{ ok: true, path: string } | { ok: false, code: string }> => {
+    if (marker.fixture) return { ok: true, path: databasePath }
+    const checked = await checkReviewedRealRuntime({ approvalId: marker.approvalId, directory, databasePath, getApproval: approvalSource })
+    return checked.ok ? { ok: true, path: checked.binding.databaseRealPath } : checked
+  }
+  const show = async (envelope: ExecutionEnvelope, readonlyPath = databasePath) => {
+    const { native, db } = openDatabase(readonlyPath, true)
     try {
-      const registered = marker.fixture ? null : getApprovedRealAdmission(marker.approvalId)
+      const registered = marker.fixture ? null : approvalSource(marker.approvalId)
       return {
         ...await readExplicitAnalysisResult({ db, plan: envelope.plan, executionId }),
         evidenceReview: {
@@ -287,12 +302,13 @@ export async function runExplicitAnalysisCli(args: string[]): Promise<unknown> {
   }
 
   if (command === "plan") {
-    if (!marker.fixture && !getApprovedRealAdmission(marker.approvalId)) return { ok: false, code: "real_evidence_admission_pending" }
+    const approved = await approvedDatabase()
+    if (!approved.ok) return approved
     await assertRuntimeFilesIsolated(directory, marker, false)
     const ceiling = Number(values.get("--max-cost"))
     const currency = values.get("--currency")
     if (!values.has("--max-cost") || !Number.isFinite(ceiling) || ceiling <= 0 || !["USD", "CNY"].includes(currency ?? "")) throw new Error("explicit_cost_and_currency_required")
-    const { native, db } = openExplicitFixtureDatabase(databasePath, true)
+    const { native, db } = openDatabase(approved.path, true)
     try {
       const intelRepo = new IntelRepository(db)
       const authorize = authorizeFor(intelRepo)
@@ -323,17 +339,19 @@ export async function runExplicitAnalysisCli(args: string[]): Promise<unknown> {
     return await show(envelope)
   }
   const policyOnly = values.has("--policy-only")
+  const approved = await approvedDatabase()
+  if (!approved.ok) return approved
   if (!marker.fixture) {
     if (policyOnly) {
-      const admission = getApprovedRealAdmission(marker.approvalId)
+      const admission = approvalSource(marker.approvalId)
       if (!admission) return { ok: false, code: "real_evidence_admission_pending" }
       if (admission.itemId !== envelope.plan.itemId || admission.versionId !== envelope.plan.versionId
         || admission.contentHash !== envelope.plan.contentHash || admission.bundleSha256 !== marker.bundleSha256) {
         return { ok: false, code: "real_policy_recovery_material_mismatch" }
       }
     } else {
-      const approved = await checkReviewedRealExecution({ approvalId: marker.approvalId, executionId, plan: envelope.plan, now: clock })
-      if (!approved.ok) return approved
+      const executionApproval = checkReviewedRealExecution({ approvalId: marker.approvalId, executionId, plan: envelope.plan, now: clock, getApproval: approvalSource })
+      if (!executionApproval.ok) return executionApproval
       if (new Set(envelope.plan.requests.map(request => request.baseUrl)).size !== 1) return { ok: false, code: "real_single_endpoint_required" }
     }
     await assertRuntimeFilesIsolated(directory, marker, !policyOnly)
@@ -341,7 +359,7 @@ export async function runExplicitAnalysisCli(args: string[]): Promise<unknown> {
   if (!policyOnly) {
     try {
       await readFile(startedPath)
-      return { duplicateExecution: true, result: await show(envelope) }
+      return { duplicateExecution: true, result: await show(envelope, approved.path) }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
     }
@@ -359,7 +377,10 @@ export async function runExplicitAnalysisCli(args: string[]): Promise<unknown> {
   let unsafeShutdown = false
   let transport: OpenAiCompatibleTransport | undefined
   try {
-    const { native, db } = openExplicitFixtureDatabase(databasePath, false)
+    // Recheck after the exclusive owner claim; any changed file leaves that owner blocked.
+    const current = await approvedDatabase()
+    if (!current.ok) throw new Error(current.code)
+    const { native, db } = openDatabase(current.path, false)
     let completed: unknown
     try {
       const intelRepo = new IntelRepository(db)
@@ -377,9 +398,9 @@ export async function runExplicitAnalysisCli(args: string[]): Promise<unknown> {
             process.exit(86)
           }
         }
-        transport = marker.fixture
+        transport = dependencies.transport ?? (marker.fixture
           ? fixtureTransport(directory, executionId, marker.scenario)
-          : createBoundedOpenAiHttpTransport({ baseUrl: envelope.plan.requests[0]!.baseUrl, fetch: globalThis.fetch, timeoutMs: envelope.plan.httpPolicy.timeoutMs, maxResponseBytes: envelope.plan.httpPolicy.maxResponseBytes })
+          : createBoundedOpenAiHttpTransport({ baseUrl: envelope.plan.requests[0]!.baseUrl, fetch: globalThis.fetch, timeoutMs: envelope.plan.httpPolicy.timeoutMs, maxResponseBytes: envelope.plan.httpPolicy.maxResponseBytes }))
         const result = await executeExplicitAnalysis({
           db,
           intelRepo,

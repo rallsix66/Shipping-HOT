@@ -1,5 +1,7 @@
 # R3 explicit analysis CLI — approved offline contract
 
+Environment-binding repair: [one exact directory/database per external approval](../evidence/r3-execution-environment-20261117/README.md), checked before real plan/execute/policy-only opens SQLite. It reuses existing owner/started/receipts and does not change paid request deduplication. Real registrations remain empty; this code repair is pending independent review.
+
 Current follow-up: [real ingress and cancellation implementation](../evidence/r3-real-ingress-20261117/README.md) is authorized for zero-paid code and offline verification, pending independent review. Real-material and spending approval registrations are empty. MY-C01 remains a refusal control; no metadata model-use contract is added. The earlier approved fixture contract and `51f5ad7` acceptance below retain their original scope.
 
 Status: APPROVED for implementation and zero-paid offline acceptance (2026-11-17). Real material admission/import, credentials, budgets and external calls remain unapproved. R3 overall and its real end-to-end acceptance remain incomplete.

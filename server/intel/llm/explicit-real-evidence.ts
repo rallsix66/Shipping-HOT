@@ -1,5 +1,6 @@
 /** Single-run external approval ingress. No grant writer, importer, default approval or HTTP. */
-import { readFile } from "node:fs/promises"
+import { readFile, realpath, stat } from "node:fs/promises"
+import { dirname, isAbsolute, normalize } from "node:path"
 import type { IntelRepository } from "#/database/intel"
 import { readIntelMaterial } from "#/intel/material-read"
 import { readClipAudit } from "#/intel/manual-license"
@@ -16,12 +17,21 @@ interface PinnedApprovalFile {
   sha256: string
 }
 
+/** Stable main-file identity survives normal SQLite writes; a copied/replaced file does not. */
+export interface RealRuntimeBinding {
+  directoryRealPath: string
+  databaseRealPath: string
+  databaseIdentity: { dev: string, ino: string }
+}
+
 /** Populated only after an external decision has reviewed the actual source/use basis. */
 export interface ReviewedRealAdmission {
   approvalId: string
   reviewedBy: string
   externalDecisionRef: string
   approvedAt: string
+  /** One exact local environment, not every child of the permitted runtime root. */
+  runtimeBinding: RealRuntimeBinding
   originalUseBasis: PinnedApprovalFile & { summary: string }
   originalMaterial: PinnedApprovalFile & { locator: string }
   sourceCatalogId: string
@@ -84,10 +94,55 @@ function digest(value: unknown): value is string {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
 }
 
+function canonicalPath(value: unknown): value is string {
+  return typeof value === "string" && isAbsolute(value) && normalize(value) === value
+}
+
+function validRuntimeBinding(binding: RealRuntimeBinding | undefined): binding is RealRuntimeBinding {
+  return Boolean(binding && canonicalPath(binding.directoryRealPath) && canonicalPath(binding.databaseRealPath)
+    && dirname(binding.databaseRealPath) === binding.directoryRealPath
+    && /^(?:0|[1-9]\d*)$/.test(binding.databaseIdentity?.dev)
+    && /^[1-9]\d*$/.test(binding.databaseIdentity?.ino))
+}
+
+/** Filesystem metadata only: never opens SQLite, reads a key, claims work or grants permission. */
+export async function readRealRuntimeBinding(directory: string, databasePath: string): Promise<RealRuntimeBinding> {
+  if (!isAbsolute(directory) || !isAbsolute(databasePath)) throw new Error("real_runtime_identity_unverified")
+  const directoryRealPath = normalize(await realpath(directory))
+  const databaseRealPath = normalize(await realpath(databasePath))
+  const directoryInfo = await stat(directoryRealPath)
+  const databaseInfo = await stat(databaseRealPath, { bigint: true })
+  if (!directoryInfo.isDirectory() || !databaseInfo.isFile() || dirname(databaseRealPath) !== directoryRealPath
+    || databaseInfo.dev < 0n || databaseInfo.ino <= 0n) {
+    throw new Error("real_runtime_identity_unverified")
+  }
+  return { directoryRealPath, databaseRealPath, databaseIdentity: { dev: databaseInfo.dev.toString(), ino: databaseInfo.ino.toString() } }
+}
+
+/** Checked before every real plan/execute/policy-only database open, including after owner claim. */
+export async function checkReviewedRealRuntime(input: { approvalId: string, directory: string, databasePath: string, getApproval?: ApprovalSource }): Promise<{ ok: true, binding: RealRuntimeBinding } | { ok: false, code: string }> {
+  try {
+    const record = (input.getApproval ?? getApprovedRealAdmission)(input.approvalId)
+    if (!record) return { ok: false, code: "real_evidence_admission_pending" }
+    if (!validRuntimeBinding(record.runtimeBinding)) return { ok: false, code: "real_runtime_approval_missing" }
+    const binding = await readRealRuntimeBinding(input.directory, input.databasePath)
+    if (binding.directoryRealPath !== record.runtimeBinding.directoryRealPath
+      || binding.databaseRealPath !== record.runtimeBinding.databaseRealPath
+      || binding.databaseIdentity.dev !== record.runtimeBinding.databaseIdentity.dev
+      || binding.databaseIdentity.ino !== record.runtimeBinding.databaseIdentity.ino) {
+      return { ok: false, code: "real_runtime_approval_mismatch" }
+    }
+    return { ok: true, binding }
+  } catch {
+    return { ok: false, code: "real_runtime_identity_unverified" }
+  }
+}
+
 function validApproval(record: ReviewedRealAdmission, id: string, nowMs: number): boolean {
   const approved = parseStrictInstant(record.approvedAt, "approvedAt")
   return record.approvalId === id && nonempty(record.reviewedBy) && nonempty(record.externalDecisionRef)
     && approved.ok && approved.ms <= nowMs
+    && validRuntimeBinding(record.runtimeBinding)
     && nonempty(record.originalUseBasis?.path) && digest(record.originalUseBasis?.sha256) && nonempty(record.originalUseBasis?.summary)
     && nonempty(record.originalMaterial?.path) && digest(record.originalMaterial?.sha256) && nonempty(record.originalMaterial?.locator)
     && nonempty(record.sourceCatalogId) && nonempty(record.itemId) && nonempty(record.versionId) && digest(record.contentHash)

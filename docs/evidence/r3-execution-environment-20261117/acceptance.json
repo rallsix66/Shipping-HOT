@@ -1,0 +1,144 @@
+{
+  "date": "2026-11-17",
+  "timezone": "Asia/Shanghai",
+  "baseline": "75bab2345e1bdbfa7fe7f90238537c1424fa8678",
+  "branch": "codex/shipping-hot-r3-real-ingress-20261117",
+  "scope": "single approved canonical runtime directory and database path/file identity binding only",
+  "node": "v24.15.0",
+  "abi": "137",
+  "pnpm": "10.30.3",
+  "gates": {
+    "install": {
+      "exitCode": 0,
+      "frozen": true,
+      "offline": true,
+      "scriptsEnabled": true,
+      "freshThisRound": false,
+      "usesExistingIndependentDependencies": true
+    },
+    "build": {
+      "exitCode": 0
+    },
+    "typecheck": {
+      "exitCode": 0
+    },
+    "lint": {
+      "exitCode": 0
+    },
+    "focused": {
+      "exitCode": 0,
+      "files": 3,
+      "passed": 25,
+      "newEnvironmentCases": 2
+    },
+    "vitest": {
+      "exitCode": 0,
+      "files": 184,
+      "passed": 2344,
+      "skipped": 10,
+      "failed": 0,
+      "workers": 4,
+      "addedSinceBaseline": 2
+    },
+    "sliceWhitespace": {
+      "exitCode": 0
+    },
+    "historicalStackWhitespace": {
+      "range": "origin/main...75bab234",
+      "exitCode": 2,
+      "findings": 4363,
+      "files": 372,
+      "rawIgnoredPath": ".tmp/execution-environment-checks/historical-stack-whitespace-raw.txt"
+    }
+  },
+  "regression": {
+    "unexecutedApprovedAToLegalCopyB": {
+      "plan": "refused before SQLite open",
+      "execute": "refused before SQLite open",
+      "policyOnly": "refused before SQLite open",
+      "databaseOpenDelta": 0,
+      "providerDelta": 0,
+      "receiptAttemptAnalysisRows": 0,
+      "ownerCreated": false,
+      "startedCreated": false,
+      "databaseAndPlanHashChanges": 0
+    },
+    "approvedA": {
+      "normalProviderCalls": 4,
+      "repeatedExecutionExtraCalls": 0,
+      "readonlyShowHashChanges": 0,
+      "policyOnlyExtraCalls": 0,
+      "databaseIdentityAfterWrites": "unchanged"
+    },
+    "samePathIdenticalBytesReplacement": "rejected by changed file identity"
+  },
+  "inputs": [
+    {
+      "path": "scripts/intel-analyze.ts",
+      "sha256": "8dd90ddebe4df4c7bf573f70fe0d8c63d301de59f74e610918dee3187e754522"
+    },
+    {
+      "path": "scripts/intel-analyze-environment.test.ts",
+      "sha256": "0172c629fc40a13b9a493e47112724190709b7a24dcba0f0ce81614a911a62a2"
+    },
+    {
+      "path": "server/intel/llm/explicit-real-evidence.ts",
+      "sha256": "2a621db894139cacbe5ebeac58415a89b1d5b07be9f77bb968872e979ca35948"
+    },
+    {
+      "path": "server/intel/llm/explicit-real-evidence.test.ts",
+      "sha256": "132452e1ec33ac8cf05cac01d7cd6b4338ed976b90b1e02b2b2ad0af5ce2a3cc"
+    }
+  ],
+  "logs": [
+    {
+      "path": ".tmp/execution-environment-checks/install.txt",
+      "sha256": "ffc73951f8ebde9386defcef7e1df2ac21577eb1d2ecd126d49738d555e2e6ed",
+      "bytes": 391
+    },
+    {
+      "path": ".tmp/execution-environment-checks/build.txt",
+      "sha256": "5250faadaf92767294212b2ef6a64909dbee9bc0cfc3dffbb64a669de8ff60f9",
+      "bytes": 8052
+    },
+    {
+      "path": ".tmp/execution-environment-checks/typecheck.txt",
+      "sha256": "727d6b47e3bda2adf5bb36d7f064d1134f8c3cc91e75fd79d5cfbe450699ab51",
+      "bytes": 217
+    },
+    {
+      "path": ".tmp/execution-environment-checks/lint.txt",
+      "sha256": "96e289e4ea102c7414def6225f210fa104067cdf07fdee3c3f93040694867192",
+      "bytes": 106
+    },
+    {
+      "path": ".tmp/execution-environment-checks/focused.txt",
+      "sha256": "30aa0ca7c7f7e3e858e0a05a95c62eac05f6af954b67fcc5c78ffe3c12a8cba8",
+      "bytes": 3286
+    },
+    {
+      "path": ".tmp/execution-environment-checks/vitest-full.txt",
+      "sha256": "0ef2f9d3f1e1af47729262799399cd112afa0fc14b24706d177e8a85d7b8654b",
+      "bytes": 33098
+    },
+    {
+      "path": ".tmp/execution-environment-checks/neat-inventory.txt",
+      "sha256": "6989a273eadc562d1be99bda19684b431b522a7f19e80355764c1a0c4f6e4135",
+      "bytes": 48423
+    }
+  ],
+  "scopeGuards": {
+    "receiptAndPaidLogicalKeyImplementationChanged": false,
+    "newTables": false,
+    "newAuthorizationPlatform": false,
+    "realRegistrations": 0,
+    "realModelRequests": 0,
+    "realImports": 0,
+    "realSpend": 0,
+    "preview5173": "not operated or switched"
+  },
+  "S7": "NOT_RUN",
+  "previousBrowseHarness": "NOT_RUN",
+  "R3Overall": "not passed",
+  "independentReview": "pending"
+}
