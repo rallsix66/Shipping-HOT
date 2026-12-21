@@ -1,6 +1,6 @@
 # Explicit analysis CLI — execution-side offline handoff
 
-Date: 2026-11-17 (Asia/Shanghai). **Code and offline acceptance complete; independent review pending.** R3 overall and the real-material/model/cost closed loop remain incomplete. No real package, import, credential, budget or external-call approval is implied.
+Date: 2026-11-17 (Asia/Shanghai). **Independent review passed for code and zero-paid offline acceptance at `51f5ad717dc5825fbabb4b78100c575f60686ee5`, as relayed by the user.** [Limited acceptance record](review-acceptance.md). R3 overall and the real-material/model/cost closed loop remain incomplete; S7 stays NOT_RUN. No real package, import, credential, budget or external-call approval is implied.
 
 ## Baseline and isolation
 
@@ -44,6 +44,8 @@ A pre-existing JS provider-spy assignment narrowed global fetch types during a c
 Installer prepare reports `simple-git-hooks` ENOTDIR because this is a git worktree (`.git` is a file), although installation exits 0. The shared existing pre-commit hook is present; the delivery receipt records its actual execution. No skip-hook setting was used. Existing chunk-size/Browserslist/unimport warnings and Windows symlink skips remain; no dependency refresh or OS permission change was made to hide them.
 
 ## Real trial decisions still required
+
+The next authorized work is documentation and zero-paid preparation only. [Concrete approval package and remaining admission/timeout/cancellation work](../r3-real-trial-preparation-20261117/README.md). The approved code still has a fixture-only CLI; the bounded HTTP factory's cancellation capability is not yet threaded through the client and analysis chain.
 
 There is currently no accepted real information sample for this entry. TMD/BMKG official warnings are zero-call routing tests. Private/unknown clips remain hard denied, and public readability or local storage permission does not grant model use.
 

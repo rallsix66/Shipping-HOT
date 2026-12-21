@@ -2,6 +2,8 @@
 
 Status: APPROVED for implementation and zero-paid offline acceptance (2026-11-17). Real material admission/import, credentials, budgets and external calls remain unapproved. R3 overall and its real end-to-end acceptance remain incomplete.
 
+Code/offline independent review: user relayed PASS at `51f5ad717dc5825fbabb4b78100c575f60686ee5` on 2026-11-17; [limited record](../evidence/r3-explicit-cli-20261117/review-acceptance.md). Subsequent [real-trial preparation](../evidence/r3-real-trial-preparation-20261117/README.md) is a proposal only. The fixture-only CLI and incomplete end-to-end timeout/cancel wiring do not yet provide a live execution entry.
+
 ## Scope and ownership
 
 Use a separate worktree, build and exclusive isolated database. Preserve the existing R3 preview worktree and `127.0.0.1:5173` environment. Reuse IntelRepository, the existing analysis/policy orchestration, SecretStore, shared budget and paid receipts. No migration, new table, authentication system, background trigger or new service.
