@@ -1,8 +1,9 @@
 import type { Database } from "db0"
+import type { TranslationSettings } from "@shared/shipping"
 import type { ShippingDataMode } from "#/database/runtime"
 import { ArticleRepository } from "#/database/article"
 import { ShippingRepository } from "#/database/shipping"
-import { type TranslationCacheExactLookup, TranslationRepository } from "#/database/translation"
+import { type TranslationCacheExactLookup, TranslationRepository, translationLookupKey } from "#/database/translation"
 import { RuntimeRepository, isProviderCircuitBlocked } from "#/database/runtime-jobs"
 import type { SecretStore, TranslationProvider } from "#/providers/contracts"
 import { DEEPSEEK_PRICING_REFERENCE, estimateDeepSeekCost } from "#/providers/translation/deepseek-provider"
@@ -26,9 +27,11 @@ import { type PreparedTranslationSource, TranslationService, feedTranslationSour
 import { isTranslationCircuitBlockingFailure, isTranslationRetryableFailure, translationRetryBackoffMs } from "#/services/translation-failure-policy"
 import { withTranslationExecutor } from "#/services/translation-executor"
 import { executeTranslationViaPaidRequest, translationCharactersUsagePatch } from "#/services/translation-paid"
+import { type BoundTranslation, boundTranslationProjectedCost, createBoundTranslationTransport, readBoundTranslation } from "#/services/translation-binding"
 import type { RuntimeJob, SyncResult } from "#/runtime/background-runtime"
 
 export const TRANSLATION_SYNC_JOB_ID = "translation-sync"
+export const TRANSLATION_RUNTIME_ID = "translation-registry"
 export const TRANSLATION_SYNC_INTERVAL_MS = 60_000
 export const TRANSLATION_MAX_FIELDS_PER_RUN = 5
 export const TRANSLATION_PROVIDER_TIMEOUT_MS = 20_000
@@ -47,7 +50,7 @@ function errorCode(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function identityFrom(source: PreparedTranslationSource, provider: TranslationProvider): TranslationCacheExactLookup {
+function identityFrom(source: PreparedTranslationSource, provider: Pick<TranslationProvider, "providerId" | "model">): TranslationCacheExactLookup {
   return {
     entityType: source.entityType,
     entityId: source.entityId,
@@ -116,7 +119,8 @@ export function orderTranslationWork(feed: TranslationWorkItem[], article: Trans
 export interface TranslationSyncJobOptions {
   database: Database
   dataMode: ShippingDataMode
-  provider: TranslationProvider
+  /** Legacy fixed adapter injection for the old offline verification harness. */
+  provider?: TranslationProvider
   secretStore: SecretStore
   intervalMs?: number
   enabled?: boolean
@@ -131,44 +135,64 @@ export function createTranslationSyncJob(options: TranslationSyncJobOptions): Ru
   const runtimeRepository = new RuntimeRepository(options.database)
   const now = options.now ?? (() => new Date())
   const maxFields = Math.max(1, Math.min(Math.floor(options.maxFieldsPerRun ?? TRANSLATION_MAX_FIELDS_PER_RUN), TRANSLATION_MAX_FIELDS_PER_RUN))
-  const provider = options.provider
+  const legacyProvider = options.provider
+
+  async function readiness(settings: TranslationSettings | undefined, binding: BoundTranslation | undefined): Promise<void> {
+    if (!binding) {
+      const usage = await currentTranslationUsage(options.database, now())
+      await assertTranslationReady(settings, options.secretStore, usage.estimatedCost)
+      return
+    }
+    if (settings?.enabled !== true) throw new Error("translation_disabled")
+    if (normalizeTranslationSettings(settings).monthlyBudget <= 0) throw new Error("translation_budget_zero")
+    if ((settings.budgetCurrency ?? TRANSLATION_CURRENCY) !== binding.model.currency) throw new Error("translation_budget_currency_mismatch")
+    if (!(await options.secretStore.get(binding.provider.secretRef))?.trim()) throw new Error("translation_secret_missing")
+  }
 
   return {
     id: TRANSLATION_SYNC_JOB_ID,
-    providerId: provider.providerId,
+    providerId: legacyProvider?.providerId ?? TRANSLATION_RUNTIME_ID,
     capability: TRANSLATION_CAPABILITY,
     intervalMs: options.intervalMs ?? TRANSLATION_SYNC_INTERVAL_MS,
     enabled: options.enabled ?? true,
     usageAlreadyRecorded: true,
     run: async (): Promise<SyncResult> => {
-      if (provider.providerId !== TRANSLATION_PROVIDER_ID || provider.model !== TRANSLATION_MODEL) {
+      if (legacyProvider && (legacyProvider.providerId !== TRANSLATION_PROVIDER_ID || legacyProvider.model !== TRANSLATION_MODEL)) {
         return { status: "skipped", errorCode: "translation_provider_or_model_not_allowed" }
       }
       return withTranslationExecutor(async () => {
         const runAt = now()
         const nowIso = runAt.toISOString()
-        const currentRuntime = await runtimeRepository.getProviderRuntime(TRANSLATION_PROVIDER_ID, TRANSLATION_CAPABILITY)
+        const settings = await shippingRepository.getSettings()
+        if (!legacyProvider && settings?.translation?.enabled !== true) return { status: "skipped", errorCode: "translation_disabled" }
+        const resolved = legacyProvider ? null : await readBoundTranslation(options.database)
+        if (resolved && !resolved.ok) return { status: "skipped", errorCode: `translation_${resolved.code}` }
+        const binding = resolved ?? undefined
+        const circuitProviderId = binding?.provider.secretRef ?? TRANSLATION_PROVIDER_ID
+        const provider = { providerId: binding?.provider.id ?? TRANSLATION_PROVIDER_ID, model: binding?.model.modelName ?? TRANSLATION_MODEL }
+        const currentRuntime = await runtimeRepository.getProviderRuntime(circuitProviderId, TRANSLATION_CAPABILITY)
         if (isProviderCircuitBlocked(currentRuntime)) {
           return { status: "skipped", errorCode: currentRuntime?.errorCode ?? "translation_provider_circuit_blocked", errorMessage: currentRuntime?.errorMessage }
         }
 
-        const settings = await shippingRepository.getSettings()
-        const usage = await currentTranslationUsage(options.database, runAt)
         try {
-          await assertTranslationReady(settings?.translation, options.secretStore, usage.estimatedCost)
+          await readiness(settings?.translation, binding)
         } catch (error) {
           return { status: "skipped", errorCode: errorCode(error) }
         }
 
+        const payment = binding
+          ? { binding, transport: createBoundTranslationTransport(binding, TRANSLATION_PROVIDER_TIMEOUT_MS) }
+          : { provider: legacyProvider! }
         await translationRepository.recoverStaleLeases({ provider: provider.providerId, model: provider.model, now: nowIso, limit: 100 })
         const feedItems = sortedFeedItems(await shippingRepository.listFeedItems({ now: runAt, view: "current" }))
         const targetLanguage = settings?.translation?.targetLanguage
-        const feedService = new TranslationService(translationRepository, provider, {
+        const feedService = new TranslationService(translationRepository, legacyProvider, {
           targetLanguage,
           preference: { providerId: provider.providerId, model: provider.model },
           now: () => now().toISOString(),
         })
-        const articleService = new TranslationService(translationRepository, provider, {
+        const articleService = new TranslationService(translationRepository, legacyProvider, {
           targetLanguage,
           preference: { providerId: provider.providerId, model: provider.model },
           now: () => now().toISOString(),
@@ -204,6 +228,9 @@ export function createTranslationSyncJob(options: TranslationSyncJobOptions): Ru
         }
         const candidateCount = feedWork.length + articleWork.length
         const work = orderTranslationWork(feedWork, articleWork)
+        // A switch must not retranslate sources already satisfied by another
+        // model, but only the exact field/version/hash/target can be reused.
+        const existing = binding ? await translationRepository.findSuccessfulBatch(work.map(item => item.source), provider) : undefined
 
         let processed = 0
         let succeeded = 0
@@ -214,6 +241,7 @@ export function createTranslationSyncJob(options: TranslationSyncJobOptions): Ru
         for (const item of work) {
           if (processed >= maxFields || stopAfterFailure) break
           const prepared = item.source
+          if (existing?.get(translationLookupKey(prepared))?.cache) continue
           const claimAt = now()
           const claimAtIso = claimAt.toISOString()
           const leaseUntil = new Date(claimAt.getTime() + TRANSLATION_LEASE_MS).toISOString()
@@ -243,16 +271,18 @@ export function createTranslationSyncJob(options: TranslationSyncJobOptions): Ru
             continue
           }
           const latestSource = revalidated.latest
-          if (await translationRepository.findExactSuccessful(identity)) {
+          const existingBeforeSend = binding
+            ? await translationRepository.findSuccessfulBatch([identity]).then(cache => cache.get(translationLookupKey(identity))?.cache)
+            : await translationRepository.findExactSuccessful(identity)
+          if (existingBeforeSend) {
             await translationRepository.releaseTranslationClaim({ ...identity, leaseUntil, errorCode: "translation_exact_cache_appeared", errorMessage: "exact success appeared before call", retryable: false })
             continue
           }
 
-          const latestRuntime = await runtimeRepository.getProviderRuntime(TRANSLATION_PROVIDER_ID, TRANSLATION_CAPABILITY)
-          const latestUsage = await currentTranslationUsage(options.database, now())
+          const latestRuntime = await runtimeRepository.getProviderRuntime(circuitProviderId, TRANSLATION_CAPABILITY)
           const gateSettings = normalizeTranslationSettings((await shippingRepository.getSettings())?.translation)
           try {
-            await assertTranslationReady(gateSettings, options.secretStore, latestUsage.estimatedCost)
+            await readiness(gateSettings, binding)
           } catch (error) {
             const gateFailureAt = now().toISOString()
             await translationRepository.releaseTranslationClaim({ ...identity, leaseUntil, errorCode: "translation_gate_changed", errorMessage: errorCode(error), retryable: true, nextRetryAt: gateFailureAt })
@@ -266,11 +296,12 @@ export function createTranslationSyncJob(options: TranslationSyncJobOptions): Ru
             terminalErrorCode = latestRuntime?.errorCode ?? "translation_provider_circuit_blocked"
             break
           }
-          // C-9: article-only projected budget guard. The projected cost is a
-          // local conservative estimate and is never recorded as actual spend. It is
-          // measured on the placeholder-protected text, which is what the Provider
-          // actually receives.
-          if (item.scope === "article" && latestUsage.estimatedCost + articleConservativeProjectedCostUsd(latestSource.sourceText, latestSource.targetLanguage, latestSource.maxTokens, latestSource.protectedTerms ?? []) > gateSettings.monthlyBudget) {
+          // The bound request's same-currency projection goes through both
+          // atomic limits. Keep the old article-only preflight for fixed tests.
+          const projectedCost = binding
+            ? boundTranslationProjectedCost(binding, latestSource)
+            : articleConservativeProjectedCostUsd(latestSource.sourceText, latestSource.targetLanguage, latestSource.maxTokens, latestSource.protectedTerms ?? [])
+          if (!binding && item.scope === "article" && (await currentTranslationUsage(options.database, now())).estimatedCost + projectedCost > gateSettings.monthlyBudget) {
             const blockedAt = now().toISOString()
             await translationRepository.releaseTranslationClaim({ ...identity, leaseUntil, errorCode: "translation_budget_projected_exceeded", errorMessage: "projected cost would exceed monthly budget", retryable: true, nextRetryAt: new Date(Date.parse(blockedAt) + translationRetryBackoffMs(claimed.retryCount ?? 0)).toISOString() })
             terminalStatus = "skipped"
@@ -280,12 +311,6 @@ export function createTranslationSyncJob(options: TranslationSyncJobOptions): Ru
 
           // Shared LLM pool reserve (ADR-007): paidRequest + sharedBudget.
           // Search/Fetch keep independent gates and never enter this path (ADR-011).
-          const projectedCost = articleConservativeProjectedCostUsd(
-            latestSource.sourceText,
-            latestSource.targetLanguage,
-            latestSource.maxTokens,
-            latestSource.protectedTerms ?? [],
-          )
           // Re-read full settings so shared pool + translation sub-limit cannot use a stale snapshot.
           const latestShippingSettings = await shippingRepository.getSettings()
           const execution = await executeTranslationViaPaidRequest({
@@ -293,7 +318,7 @@ export function createTranslationSyncJob(options: TranslationSyncJobOptions): Ru
             secretStore: options.secretStore,
             monthlyBudget: normalizeTranslationSettings(latestShippingSettings?.translation).monthlyBudget,
             sharedLlmBudget: latestShippingSettings?.sharedLlmBudget,
-            provider,
+            ...payment,
             source: latestSource,
             estimatedCost: projectedCost,
             now,
@@ -308,9 +333,11 @@ export function createTranslationSyncJob(options: TranslationSyncJobOptions): Ru
                     translatedText: execution.translatedText,
                     scope: item.scope,
                     now: completedAt,
+                    providerId: circuitProviderId,
+                    currency: binding?.model.currency,
                   })
                 : undefined)
-            : usageFor(latestSource, item.scope, execution, completedAt)
+            : binding ? undefined : usageFor(latestSource, item.scope, execution, completedAt)
           if (execution.status === "succeeded") {
             await translationRepository.completeTranslationSuccess({ ...identity, leaseUntil, now: completedAt, translatedText: execution.translatedText, translatedAt: completedAt, providerUsage: usagePatch })
             succeeded += 1
@@ -346,7 +373,7 @@ export function createTranslationSyncJob(options: TranslationSyncJobOptions): Ru
           } else {
             await translationRepository.completeNonRetryableFailure({ ...identity, leaseUntil, now: completedAt, errorCode: code, errorMessage: execution.errorMessage ?? code, providerUsage: usagePatch })
           }
-          if (isTranslationCircuitBlockingFailure(code)) await runtimeRepository.blockProviderCircuit({ providerId: TRANSLATION_PROVIDER_ID, capability: TRANSLATION_CAPABILITY, errorCode: code, errorMessage: execution.errorMessage ?? code, updatedAt: completedAt })
+          if (isTranslationCircuitBlockingFailure(code)) await runtimeRepository.blockProviderCircuit({ providerId: circuitProviderId, capability: TRANSLATION_CAPABILITY, errorCode: code, errorMessage: execution.errorMessage ?? code, updatedAt: completedAt })
           terminalStatus = "failed"
           terminalErrorCode = code
           stopAfterFailure = true

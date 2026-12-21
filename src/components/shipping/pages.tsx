@@ -10,6 +10,7 @@ import { type ShippingResponse, type TranslationStatusResponse, useFeedArticle, 
 import { PortWeatherPanelSection } from "./port-weather"
 import { FeedItemDisplayText } from "./feed-display"
 import { formatDate, formatPortMetric, formatStatus, severityTone } from "./format"
+import { TropicalCycloneWindCircles } from "./tropical-cyclone-wind-circles"
 import { AnimatedNumber, EmptyState, Marquee, ProvenanceBadge, ProviderChip, Reveal, Segmented, StatusDot } from "./ui"
 import { myFetch } from "~/utils"
 
@@ -589,6 +590,7 @@ export function TropicalCyclonePanelSection() {
                   <p className="font-medium">
                     {cyclone.nameEn ?? cyclone.nameJp ?? cyclone.jmaId}
                     {cyclone.typhoonNumber ? ` (#${cyclone.typhoonNumber})` : ""}
+                    {cyclone.lifecycleStatus && cyclone.lifecycleStatus !== "active" && <span className="text-xs op-65" data-testid="tropical-cyclone-history-label"> · 历史资料</span>}
                   </p>
                   {cyclone.summaryZh && <p className="text-xs op-70">{cyclone.summaryZh}</p>}
                   <p className="text-xs op-60">
@@ -610,6 +612,7 @@ export function TropicalCyclonePanelSection() {
                     current={cyclone.current}
                     forecast={cyclone.forecast}
                   />
+                  {cyclone.windCircles && <TropicalCycloneWindCircles data={cyclone.windCircles} />}
                 </li>
               ))}
             </ul>
@@ -1097,7 +1100,11 @@ export function FeedArticlePage({ id }: { id: string }) {
                 {blocks.map((block) => {
                   const blockView = translationByKey.get(block.blockKey)
                   const source: ArticleTranslationBlockSource = blockView?.source ?? "missing"
-                  const badge = translation ? articleBlockSourceCopy[source] : undefined
+                  const attribution = blockView?.translatedText ? blockView.translationModel : undefined
+                  const badge = [
+                    translation ? articleBlockSourceCopy[source] : undefined,
+                    attribution && `译文模型：${attribution.model}（${attribution.providerId}）`,
+                  ].filter(Boolean).join(" · ")
                   if (readingMode === "zh" && translation?.eligible) {
                     return (
                       <div className="article-block" key={`${block.blockKey}-${block.order}`}>
@@ -1340,10 +1347,12 @@ const settingsCongestionOptions = [
 
 const translationStateLabels: Record<TranslationStatusResponse["state"], { label: string, tone: "fresh" | "watch" | "failed" | "dim" }> = {
   disabled: { label: "已关闭", tone: "dim" },
-  budget_zero: { label: "未设置预算", tone: "watch" },
+  binding_unavailable: { label: "翻译绑定不可用", tone: "watch" },
+  budget_unavailable: { label: "翻译预算不可用", tone: "watch" },
+  budget_zero: { label: "预算为零", tone: "watch" },
   budget_exhausted: { label: "预算耗尽", tone: "watch" },
-  secret_missing: { label: "未配置", tone: "watch" },
-  provider_blocked: { label: "Provider 已阻断", tone: "failed" },
+  secret_missing: { label: "服务商密钥未配置", tone: "watch" },
+  provider_blocked: { label: "服务商已暂停", tone: "failed" },
   ready: { label: "可用", tone: "fresh" },
 }
 
@@ -1352,14 +1361,28 @@ const translationErrorLabels: Record<string, string> = {
   translation_budget_zero: "请先设置月度预算",
   translation_budget_exhausted: "本月预算已用完",
   translation_secret_missing: "请先配置 DeepSeek API Key",
-  translation_provider_not_allowed: "当前仅支持 DeepSeek",
-  translation_model_not_allowed: "当前仅支持 deepseek-v4-flash",
+  translation_provider_not_allowed: "历史诊断要求使用 DeepSeek",
+  translation_model_not_allowed: "历史诊断要求使用 deepseek-v4-flash",
+  binding_missing: "请先在步骤绑定中为「翻译」选择模型",
+  model_missing: "绑定的模型已不存在",
+  model_disabled: "绑定的模型已禁用",
+  provider_missing: "绑定的服务商已不存在",
+  provider_disabled: "绑定的服务商已禁用",
+  purpose_mismatch: "翻译步骤需要聊天模型",
+  paid_budget_zero: "共享月池或翻译子额度为零",
+  paid_budget_exhausted: "本月共享月池或翻译子额度的余量不足",
+  paid_budget_unconfigured: "请先配置共享 LLM 月池",
+  paid_budget_currency_mismatch: "模型计价、共享月池和翻译子额度需使用相同币种",
+  paid_budget_currency_mixed: "本月已有多币种费用，无法核对预算",
+  paid_budget_currency_unknown: "本月有币种未知的费用，无法核对预算",
+  paid_budget_scope_invalid: "翻译月度子额度无效",
+  paid_secret_missing: "请在模型服务商设置中配置绑定服务商的密钥",
   auth_failed: "API Key 无效",
   provider_forbidden: "服务权限不足",
   entitlement_missing: "服务权限不足",
-  provider_timeout: "DeepSeek 请求超时",
-  provider_unavailable: "DeepSeek 暂时不可用",
-  provider_contract_changed: "DeepSeek 返回格式异常",
+  provider_timeout: "服务商请求超时",
+  provider_unavailable: "服务商暂时不可用",
+  provider_contract_changed: "服务商返回格式异常",
   managed_by_environment: "API Key 已由服务器环境变量管理",
   secret_required: "请输入 API Key",
   secret_too_long: "API Key 长度超出限制",
@@ -1384,8 +1407,9 @@ function apiErrorCode(error: unknown): string {
   return "request_failed"
 }
 
-function formatUsd(value: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0)
+function formatTranslationAmount(value: number | null | undefined, currency: string | null | undefined) {
+  if (value == null || !currency) return "—"
+  return `${value.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${currency}`
 }
 
 export function SettingsPage() {
@@ -1397,7 +1421,7 @@ export function SettingsPage() {
   const [retentionDays, setRetentionDays] = useState(30)
   const [congestionLevel, setCongestionLevel] = useState("high")
   const [translationEnabled, setTranslationEnabled] = useState(defaultTranslationSettings.enabled)
-  const [translationMonthlyBudget, setTranslationMonthlyBudget] = useState(String(defaultTranslationSettings.monthlyBudget))
+  const [translationBudgetDraft, setTranslationBudgetDraft] = useState<{ amount: string, currency: string }>()
   const [secretInput, setSecretInput] = useState("")
   const [secretActionState, setSecretActionState] = useState<"idle" | "saving" | "saved" | "deleting" | "error">("idle")
   const [deleteConfirmation, setDeleteConfirmation] = useState(false)
@@ -1411,14 +1435,17 @@ export function SettingsPage() {
       setCongestionLevel(data.settings.eventThresholds.congestionLevel)
       const translation = data.settings.translation ?? defaultTranslationSettings
       setTranslationEnabled(translation.enabled)
-      setTranslationMonthlyBudget(String(translation.monthlyBudget))
     }
   }, [data])
   if (isLoading) return <ShippingShell><LoadingState /></ShippingShell>
   if (isError || !data) return <ShippingShell><ErrorState /></ShippingShell>
+  const staleBudgetCurrency = translationBudgetDraft && translationStatus?.sharedBudgetCurrency
+    && translationBudgetDraft.currency !== translationStatus.sharedBudgetCurrency
   const saveSettings = async () => {
-    const monthlyBudget = Number(translationMonthlyBudget)
-    if (!translationMonthlyBudget.trim() || !Number.isFinite(monthlyBudget) || monthlyBudget < 0) {
+    const monthlyBudget = Number(translationBudgetDraft?.amount)
+    if (translationBudgetDraft && (
+      !translationBudgetDraft.amount.trim() || !Number.isFinite(monthlyBudget) || monthlyBudget < 0 || staleBudgetCurrency
+    )) {
       setSaveState("error")
       return
     }
@@ -1436,14 +1463,12 @@ export function SettingsPage() {
           },
           translation: {
             enabled: translationEnabled,
-            providerId: "deepseek",
-            model: "deepseek-v4-flash",
-            targetLanguage: "zh-CN",
-            monthlyBudget,
+            ...(translationBudgetDraft && { monthlyBudget, budgetCurrency: translationBudgetDraft.currency }),
           },
         },
       })
       await Promise.all([refetch(), refetchTranslationStatus(), refetchTranslationSecret()])
+      setTranslationBudgetDraft(undefined)
       setSaveState("saved")
     } catch {
       setSaveState("error")
@@ -1503,9 +1528,11 @@ export function SettingsPage() {
   const statusPresentation = translationStatus
     ? translationStateLabels[translationStatus.state]
     : { label: translationStatusLoading ? "读取中…" : "状态不可用", tone: "dim" as const }
+  const statusReason = translationStatus?.bindingReason ?? translationStatus?.gateCode ?? translationStatus?.providerBlockCode
   const environmentManaged = translationSecret?.source === "environment"
-  const parsedBudget = Number(translationMonthlyBudget)
-  const budgetForDisplay = translationStatus?.monthlyBudget ?? (Number.isFinite(parsedBudget) ? parsedBudget : currentTranslation.monthlyBudget)
+  const savedBudgetCurrency = currentTranslation.budgetCurrency ?? "USD"
+  const sharedBudgetCurrency = translationStatus?.sharedBudgetCurrency ?? savedBudgetCurrency
+  const budgetInputLabel = `翻译月度子额度（${translationBudgetDraft?.currency ?? savedBudgetCurrency}）`
   return (
     <ShippingShell title="设置">
       <SecHead eyebrow="本地配置" title="设置" description="配置刷新间隔、港口拥堵事件阈值与数据保留。港口关注在港口列表/详情中单独保存。" />
@@ -1576,7 +1603,7 @@ export function SettingsPage() {
         </div>
         <p className="mt-4 text-xs op-60">数据源：Open-Meteo Marine（天气模型）、JMA / TMD / BMKG（官方天气预警，可选 public / experimental）、Portcast 公共港口页面（低频公开字段）、Shipping Feed（默认 Mock，可选公开 RSS/官方公告）与内置国家日历参考。</p>
       </div>
-      <SecHead eyebrow="可选增强" title="AI 翻译" description="为当前 Feed 资讯提供可控的 DeepSeek 翻译增强，原始事实始终保留。" />
+      <SecHead eyebrow="可选增强" title="AI 翻译" description="模型由下方「模型服务商」的「翻译」步骤绑定选择。" />
       <section className="glass-panel translation-panel max-w-2xl p-6" aria-label="AI 翻译设置">
         <div className="translation-status-card">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1585,32 +1612,21 @@ export function SettingsPage() {
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <StatusDot tone={statusPresentation.tone} />
                 <strong>{statusPresentation.label}</strong>
-                {translationStatus?.providerBlockCode && (
-                  <span className="text-xs op-65">
-                    ·
-                    {translationErrorLabel(translationStatus.providerBlockCode)}
-                  </span>
-                )}
               </div>
             </div>
-            <span className="chip">DeepSeek · deepseek-v4-flash</span>
+            {translationStatus?.providerId && translationStatus.model && (
+              <span className="chip" data-testid="translation-active-model">{`${translationStatus.providerId} · ${translationStatus.model}`}</span>
+            )}
           </div>
           {translationStatusError
             ? <p className="mt-3 text-sm text-rose-600 dark:text-rose-300">翻译状态暂时无法读取。</p>
-            : translationStatus?.state === "provider_blocked"
-              ? (
-                  <p className="mt-3 text-sm text-rose-600 dark:text-rose-300">
-                    翻译服务已暂停：
-                    {translationErrorLabel(translationStatus.providerBlockCode)}
-                  </p>
-                )
-              : <p className="mt-3 text-xs op-65">状态来自服务端设置、预算、Secret metadata 与 Provider circuit；页面不会发起 Provider 请求。</p>}
+            : statusReason && <p className="mt-3 text-sm" data-testid="translation-status-reason">{translationErrorLabel(statusReason)}</p>}
         </div>
 
         <div className="setting-row">
           <span>
             <strong>自动翻译</strong>
-            <small>开启后，系统会按后台任务自动翻译当前可翻译的 Feed 资讯，并计入月度预算。</small>
+            <small>后台自动翻译符合条件的资讯，费用计入共享 LLM 月池。</small>
           </span>
           <button
             type="button"
@@ -1626,23 +1642,6 @@ export function SettingsPage() {
         </div>
         <div className="setting-row">
           <span>
-            <strong>服务商</strong>
-            <small>当前产品版本固定使用 DeepSeek。</small>
-          </span>
-          <span className="setting-readonly">
-            DeepSeek
-            <small>deepseek</small>
-          </span>
-        </div>
-        <div className="setting-row">
-          <span>
-            <strong>模型</strong>
-            <small>固定模型，不支持自由输入。</small>
-          </span>
-          <span className="setting-readonly">deepseek-v4-flash</span>
-        </div>
-        <div className="setting-row">
-          <span>
             <strong>目标语言</strong>
             <small>当前仅支持简体中文。</small>
           </span>
@@ -1650,56 +1649,40 @@ export function SettingsPage() {
         </div>
         <div className="setting-row">
           <span>
-            <strong>API Key</strong>
-            <small>{environmentManaged ? "API Key 已由服务器环境变量管理。" : "输入新的 Key 时才会提交，旧 Key 不会回填到输入框。"}</small>
+            <strong>{budgetInputLabel}</strong>
+            <small>共享 LLM 月池内的翻译支出上限。</small>
+            {staleBudgetCurrency
+              ? <small>{`共享月池币种已变更为 ${sharedBudgetCurrency}，请重新填写金额。`}</small>
+              : sharedBudgetCurrency !== savedBudgetCurrency && !translationBudgetDraft
+                ? <small>{`编辑金额时按共享月池币种 ${sharedBudgetCurrency} 保存。`}</small>
+                : null}
           </span>
-          <div className="translation-control">
-            <span className="text-sm font-semibold">{translationSecretLoading ? "读取中…" : translationSecret?.configured ? `已配置 · ${translationSecret.maskedLast4 ?? "****"}` : "未配置"}</span>
-            <input
-              className="setting-input translation-secret-input"
-              type="password"
-              value={secretInput}
-              autoComplete="new-password"
-              placeholder="输入新的 DeepSeek API Key"
-              aria-label="DeepSeek API Key"
-              disabled={environmentManaged || secretActionState === "saving" || secretActionState === "deleting"}
-              onChange={event => setSecretInput(event.target.value)}
-            />
-            <div className="translation-actions-row">
-              <button type="button" className="btn-ghost" disabled={environmentManaged || !secretInput.trim() || secretActionState === "saving"} onClick={saveSecret}>
-                {secretActionState === "saving" ? "保存中…" : "修改密钥"}
-              </button>
-              <button type="button" className="btn-ghost" disabled={environmentManaged || translationSecret?.source !== "file" || secretActionState === "deleting"} onClick={deleteSecret}>
-                {secretActionState === "deleting" ? "删除中…" : deleteConfirmation ? "确认删除" : "删除"}
-              </button>
-            </div>
-            {environmentManaged && <small className="text-xs op-65">网页不能修改或删除环境变量 Secret。</small>}
-            {secretActionState === "saved" && <small className="text-xs text-emerald-600 dark:text-emerald-300">API Key 状态已更新。</small>}
-            {secretActionState === "error" && <small className="text-xs text-rose-600 dark:text-rose-300">{translationErrorLabel("secret_store_failed")}</small>}
-          </div>
-        </div>
-        <div className="setting-row">
-          <span>
-            <strong>月度预算（USD）</strong>
-            <small>这是安全上限，不是预充值金额；达到预算后会停止新的 Provider 调用，已有缓存仍可显示。</small>
-          </span>
-          <input className="setting-input" value={translationMonthlyBudget} onChange={event => setTranslationMonthlyBudget(event.target.value)} type="number" min="0" step="0.01" inputMode="decimal" aria-label="月度预算（USD）" />
+          <input
+            className="setting-input"
+            value={translationBudgetDraft?.amount ?? currentTranslation.monthlyBudget}
+            onChange={event => setTranslationBudgetDraft({ amount: event.target.value, currency: sharedBudgetCurrency })}
+            type="number"
+            min="0"
+            step="0.01"
+            inputMode="decimal"
+            aria-label={budgetInputLabel}
+          />
         </div>
 
         <div className="translation-usage-grid">
           <div>
             <strong>
-              {formatUsd(translationStatus?.estimatedMonthSpend ?? 0)}
+              {formatTranslationAmount(translationStatus?.estimatedMonthSpend, translationStatus?.currency)}
               {" "}
               /
               {" "}
-              {formatUsd(budgetForDisplay)}
+              {formatTranslationAmount(currentTranslation.monthlyBudget, savedBudgetCurrency)}
             </strong>
-            <small>本月已使用 / 月度预算</small>
+            <small>本月已计及预留 / 翻译子额度</small>
           </div>
           <div>
             <strong>{translationStatus?.usage.requestCount ?? 0}</strong>
-            <small>本月请求</small>
+            <small>当前服务商本月翻译请求</small>
           </div>
           <div>
             <strong>
@@ -1738,25 +1721,58 @@ export function SettingsPage() {
             <span className={saveState === "saving" ? "i-ph-circle-notch animate-spin" : "i-ph-floppy-disk"} />
             {saveState === "saving" ? "保存中…" : saveState === "saved" ? "翻译设置已保存" : "保存翻译设置"}
           </motion.button>
+        </div>
+        <details className="mt-6">
+          <summary className="text-sm font-semibold">历史 DeepSeek 诊断</summary>
+          <p className="mt-2 text-xs op-65">此工具使用固定的 deepseek-v4-flash 与服务端测试文本。</p>
+          <div className="setting-row">
+            <span>
+              <strong>API Key</strong>
+              <small>{environmentManaged ? "API Key 已由服务器环境变量管理。" : "输入新的 Key 时才会提交，旧 Key 不会回填到输入框。"}</small>
+            </span>
+            <div className="translation-control">
+              <span className="text-sm font-semibold">{translationSecretLoading ? "读取中…" : translationSecret?.configured ? `已配置 · ${translationSecret.maskedLast4 ?? "****"}` : "未配置"}</span>
+              <input
+                className="setting-input translation-secret-input"
+                type="password"
+                value={secretInput}
+                autoComplete="new-password"
+                placeholder="输入新的 DeepSeek API Key"
+                aria-label="DeepSeek API Key"
+                disabled={environmentManaged || secretActionState === "saving" || secretActionState === "deleting"}
+                onChange={event => setSecretInput(event.target.value)}
+              />
+              <div className="translation-actions-row">
+                <button type="button" className="btn-ghost" disabled={environmentManaged || !secretInput.trim() || secretActionState === "saving"} onClick={saveSecret}>
+                  {secretActionState === "saving" ? "保存中…" : "修改密钥"}
+                </button>
+                <button type="button" className="btn-ghost" disabled={environmentManaged || translationSecret?.source !== "file" || secretActionState === "deleting"} onClick={deleteSecret}>
+                  {secretActionState === "deleting" ? "删除中…" : deleteConfirmation ? "确认删除" : "删除"}
+                </button>
+              </div>
+              {environmentManaged && <small className="text-xs op-65">网页不能修改或删除环境变量 Secret。</small>}
+              {secretActionState === "saved" && <small className="text-xs text-emerald-600 dark:text-emerald-300">API Key 状态已更新。</small>}
+              {secretActionState === "error" && <small className="text-xs text-rose-600 dark:text-rose-300">{translationErrorLabel("secret_store_failed")}</small>}
+            </div>
+          </div>
           <button type="button" className="btn-ghost" disabled={testState === "testing"} onClick={testTranslation}>
             <span className={testState === "testing" ? "i-ph-circle-notch animate-spin" : "i-ph-plug"} />
-            {testState === "testing" ? "测试中…" : "测试连接"}
+            {testState === "testing" ? "测试中…" : "运行历史诊断"}
           </button>
-        </div>
-        <p className="mt-3 text-xs op-60">测试连接只使用服务端固定 harmless diagnostic，不使用当前 Feed、不启动 translation-sync，也不会自动开启翻译。</p>
-        {testState === "success" && testResult && (
-          <p className="mt-2 text-sm text-emerald-600 dark:text-emerald-300">
-            连接测试成功 ·
-            {testResult.providerId}
-            {" "}
-            ·
-            {testResult.model}
-            {" "}
-            ·
-            {testResult.cacheHit ? "使用缓存测试结果" : testResult.providerCalled ? "已连接 Provider" : "测试完成"}
-          </p>
-        )}
-        {testState === "error" && <p className="mt-2 text-sm text-rose-600 dark:text-rose-300">{translationErrorLabel(testError)}</p>}
+          {testState === "success" && testResult && (
+            <p className="mt-2 text-sm text-emerald-600 dark:text-emerald-300">
+              连接测试成功 ·
+              {testResult.providerId}
+              {" "}
+              ·
+              {testResult.model}
+              {" "}
+              ·
+              {testResult.cacheHit ? "使用缓存测试结果" : testResult.providerCalled ? "已连接 Provider" : "测试完成"}
+            </p>
+          )}
+          {testState === "error" && <p className="mt-2 text-sm text-rose-600 dark:text-rose-300">{translationErrorLabel(testError)}</p>}
+        </details>
       </section>
       <LlmSettingsPanel />
     </ShippingShell>

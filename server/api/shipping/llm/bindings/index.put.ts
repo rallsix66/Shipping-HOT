@@ -2,6 +2,7 @@ import process from "node:process"
 import { throwLlmRegistryHttpError } from "../_errors"
 import { initShippingTables } from "#/database/shipping"
 import { LlmRegistryRepository } from "#/database/llm-registry"
+import { clearBoundTranslationCircuitBestEffort } from "#/services/translation-recovery"
 
 export default defineEventHandler(async (event) => {
   const body = await readBody<Record<string, unknown>>(event)
@@ -17,6 +18,7 @@ export default defineEventHandler(async (event) => {
       modelId: body.modelId,
       updatedBy: body.updatedBy,
     })
+    if (binding.step === "translation") await clearBoundTranslationCircuitBestEffort(database, "translation_registry_binding_updated")
     return binding
   } catch (error) {
     throwLlmRegistryHttpError(error)

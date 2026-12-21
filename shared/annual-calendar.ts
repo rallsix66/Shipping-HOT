@@ -1,8 +1,10 @@
 /** Display-only annual reference; never feeds operational Calendar/Event/HOT. */
-export const annualCountries = { ID: "印度尼西亚", TH: "泰国", MY: "马来西亚", PH: "菲律宾", VN: "越南" } as const
+export const annualCountries = { CN: "中国", ID: "印度尼西亚", TH: "泰国", MY: "马来西亚", PH: "菲律宾", VN: "越南" } as const
 export type AnnualCountry = keyof typeof annualCountries
 
-export const annualTypes: Record<string, { label: string, scope: string, work?: boolean }> = {
+export const annualTypes: Record<string, { label: string, scope: string, work?: boolean, dayLabel?: string }> = {
+  public_holiday_arrangement: { label: "放假", scope: "中国大陆放假安排" },
+  makeup_workday: { label: "调休上班", scope: "中国大陆调休安排", work: true, dayLabel: "调休上班" },
   national_holiday: { label: "全国假日", scope: "全国" },
   collective_leave: { label: "集体休假", scope: "依单位安排" },
   government_office_holiday: { label: "政府机关假日", scope: "仅政府机关" },

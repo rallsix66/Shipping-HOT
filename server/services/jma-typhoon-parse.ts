@@ -1,3 +1,5 @@
+import type { TropicalCycloneWindCircleRow, TropicalCycloneWindCircles, TropicalCycloneWindSector } from "@shared/shipping"
+
 export interface JmaTargetTcEntry {
   tropicalCyclone: string
   typhoonNumber?: string
@@ -31,6 +33,7 @@ export interface NormalizedTropicalCyclone {
   current?: NormalizedTyphoonPosition & { at: string }
   trackHistory: NormalizedTyphoonPosition[]
   forecast: Array<NormalizedTyphoonPosition & { at: string }>
+  windCircles?: TropicalCycloneWindCircles
   dissipatedAt?: string
   dissipatedReason?: string
   lifecycleStatus?: TropicalCycloneLifecycleStatus
@@ -184,7 +187,8 @@ export function normalizeStoredTropicalCyclonePayload(payload: {
   dissipatedReason?: string
   summaryZhPersisted?: string
   pathFetchedAt?: string
-} | undefined): Pick<NormalizedTropicalCyclone, "current" | "trackHistory" | "forecast" | "typhoonNumber" | "nameEn" | "nameJp" | "category" | "issuedAt" | "lifecycleStatus" | "missingFromListAt" | "dissipatedReason" | "summaryZhPersisted" | "pathFetchedAt"> {
+  windCircles?: TropicalCycloneWindCircles
+} | undefined): Pick<NormalizedTropicalCyclone, "current" | "trackHistory" | "forecast" | "windCircles" | "typhoonNumber" | "nameEn" | "nameJp" | "category" | "issuedAt" | "lifecycleStatus" | "missingFromListAt" | "dissipatedReason" | "summaryZhPersisted" | "pathFetchedAt"> {
   if (!payload) {
     return { trackHistory: [], forecast: [] }
   }
@@ -196,6 +200,7 @@ export function normalizeStoredTropicalCyclonePayload(payload: {
     current: payload.current,
     trackHistory,
     forecast: payload.forecast ?? [],
+    windCircles: payload.issuedAt && payload.windCircles?.issuedAt === payload.issuedAt ? payload.windCircles : undefined,
     typhoonNumber: payload.typhoonNumber,
     nameEn: payload.nameEn,
     nameJp: payload.nameJp,
@@ -238,6 +243,11 @@ export interface JmaWindCircleSector {
   range: JmaWindCircleRange
 }
 
+interface JmaPartialWindCircleSector {
+  area: JmaWindCircleArea
+  range?: JmaWindCircleRange
+}
+
 /**
  * Field-level presence for galeWarning / stormWarning.
  * - absent: key missing on the row (official UI skips render; not an error; not radius 0)
@@ -247,7 +257,7 @@ export interface JmaWindCircleSector {
 export type JmaWindCircleField =
   | { status: "absent" }
   | { status: "present", sectors: JmaWindCircleSector[] }
-  | { status: "invalid", reason: string, raw: unknown }
+  | { status: "invalid", reason: string, raw: unknown, partialSectors?: JmaPartialWindCircleSector[] }
 
 export interface JmaSpecificationsTitle {
   part: "title"
@@ -337,19 +347,23 @@ function parseWindCircleField(row: object, key: "galeWarning" | "stormWarning"):
     return { status: "invalid", reason: `${key}_not_array`, raw }
   }
   const sectors: JmaWindCircleSector[] = []
+  const partialSectors: JmaPartialWindCircleSector[] = []
+  let invalidReason: string | undefined
   for (const item of raw) {
     if (!item || typeof item !== "object" || Array.isArray(item)) {
-      return { status: "invalid", reason: `${key}_sector_not_object`, raw }
+      invalidReason ??= `${key}_sector_not_object`
+      continue
     }
+    const area = parseWindCircleArea((item as { area?: unknown }).area)
     const range = parseWindCircleRange((item as { range?: unknown }).range)
+    partialSectors.push({ area, range })
     if (!range) {
-      return { status: "invalid", reason: `${key}_range_invalid`, raw }
+      invalidReason ??= `${key}_range_invalid`
+      continue
     }
-    sectors.push({
-      area: parseWindCircleArea((item as { area?: unknown }).area),
-      range,
-    })
+    sectors.push({ area, range })
   }
+  if (invalidReason) return { status: "invalid", reason: invalidReason, raw, partialSectors }
   return { status: "present", sectors }
 }
 
@@ -450,4 +464,40 @@ export function crossCheckJmaSpecificationsAgainstForecast(
     nameJpMatch: matchOptionalIdentityField(specs.title.nameJp, forecast.nameJp),
     issuedAtMatch: matchOptionalIdentityField(specs.title.issueUtc, forecast.issuedAt),
   }
+}
+
+function displayWindSectors(field: JmaWindCircleField): TropicalCycloneWindSector[] {
+  const sectors = field.status === "present" ? field.sectors : field.status === "invalid" ? field.partialSectors ?? [] : []
+  return sectors.map(({ area, range }) => ({
+    direction: area.kind === "direction_string" ? area.value : area.kind === "bilingual" ? area.jp || area.en || null : null,
+    km: range?.km,
+    nm: range?.nm,
+  }))
+}
+
+/** Match the selected path's JMA issue. Wind sectors have their own valid times. */
+export function windCirclesForJmaPath(payload: unknown, cyclone: NormalizedTropicalCyclone): TropicalCycloneWindCircles | undefined {
+  const specifications = parseJmaSpecificationsJson(payload)
+  const issuedAt = cyclone.issuedAt
+  if (!issuedAt || !Number.isFinite(Date.parse(issuedAt)) || specifications.status !== "ok") return undefined
+  const identity = crossCheckJmaSpecificationsAgainstForecast(specifications, cyclone)
+  if (identity.typhoonNumberMatch !== true || Date.parse(specifications.title.issueUtc ?? "") !== Date.parse(issuedAt)
+    || identity.nameEnMatch === false || identity.nameJpMatch === false) {
+    return undefined
+  }
+
+  const analysisTime = Date.parse(cyclone.current?.at ?? "")
+  const rows: TropicalCycloneWindCircleRow[] = []
+  for (const row of specifications.rows) {
+    const validAt = row.validtimeUtc
+    if (!validAt || row.advancedHours === undefined || row.advancedHours < 0) continue
+    const timestamp = Date.parse(validAt)
+    if (!Number.isFinite(timestamp)) continue
+    const kind = row.advancedHours === 0 ? "analysis" : "forecast"
+    if (kind === "analysis" && Number.isFinite(analysisTime) && timestamp !== analysisTime) continue
+    rows.push({ kind, validAt, gale: displayWindSectors(row.galeWarning), storm: displayWindSectors(row.stormWarning) })
+  }
+  if (!rows.length) return undefined
+  rows.sort((a, b) => Date.parse(a.validAt) - Date.parse(b.validAt))
+  return { issuedAt, rows }
 }

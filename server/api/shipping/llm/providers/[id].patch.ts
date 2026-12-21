@@ -4,6 +4,7 @@ import { FileSecretStore } from "#/secrets/file-secret-store"
 import { initShippingTables } from "#/database/shipping"
 import { LlmRegistryError, LlmRegistryRepository } from "#/database/llm-registry"
 import { patchProviderWithSecret } from "#/services/llm-provider-write"
+import { clearBoundTranslationCircuitBestEffort } from "#/services/translation-recovery"
 
 function parseSecret(body: Record<string, unknown>): string | undefined {
   if (!("apiKey" in body)) return undefined
@@ -39,6 +40,9 @@ export default defineEventHandler(async (event) => {
         apiKey,
       },
     )
+    if (apiKey || body.baseUrl !== undefined || body.enabled === true) {
+      await clearBoundTranslationCircuitBestEffort(database, "translation_registry_provider_updated", id)
+    }
     return {
       ...result.provider,
       secret: result.secret,

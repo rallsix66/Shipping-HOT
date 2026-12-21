@@ -8,6 +8,7 @@ import itemHandler from "./items/[id].get"
 import manualHandler from "./manual.get"
 import { manualSubmit } from "#/intel/manual"
 import { open } from "#/intel/__fixtures__/isolated-db"
+import { IntelAnalysisRepository } from "#/database/intel-analysis"
 import { initShippingTables } from "#/database/shipping"
 import { intelSourceSeeds } from "#/intel/sources"
 import { parseLooseDate } from "#/intel/sources/web-list"
@@ -19,6 +20,7 @@ let base: string
 let itemId: string
 let firstVersion: string
 let otherVersion: string
+let otherItemId: string
 let outbound: string[]
 let before: string
 const originalFetch = globalThis.fetch
@@ -36,6 +38,7 @@ beforeEach(async () => {
   await state.repository.writeEntry({ sourceId: source.id, canonicalUrl: "https://www.tmd.go.th/story?token=private-marker", title: "Read headline", contentHash: "second", contentScope: "excerpt", extractorVersion: "intel-web-list-v1", dateEvidence: { ...evidence, raw: "Authorization: private-marker", basis: "Cookie: private-marker", certificatePem: "private-marker", headers: { authorization: "private-marker" } } as never, blocks: [{ blockKey: "title", type: "title", order: 0, text: "Read headline" }, { blockKey: "excerpt", type: "excerpt", order: 1, text: "Already licensed excerpt" }], fetchedAt: "2026-10-13T03:00:00.000Z" })
   const other = await state.repository.writeEntry({ sourceId: source.id, canonicalUrl: "https://www.tmd.go.th/other", title: "Other", contentHash: "other", contentScope: "metadata_only", extractorVersion: "intel-feed-v1", blocks: [], fetchedAt: NOW })
   otherVersion = other.versionId
+  otherItemId = other.itemId
   const runId = await state.repository.beginRun(source.id, NOW)
   await state.repository.completeRun(runId!, { status: "failed", finishedAt: NOW, errorCode: "private-marker", errorMessage: "Authorization: private-marker" })
   await state.repository.recordSourceFailure(source.id, { now: NOW, consecutiveFailures: 1, errorCode: "private-marker", nextSyncAt: NOW })
@@ -154,6 +157,182 @@ describe("intel actual HTTP read routes", () => {
     expect(metadata.body.selectedVersion.contentScope).toBe("metadata_only")
     expect(metadata.body.selectedVersion.blocks.map((b: { type: string }) => b.type)).toEqual(["title"])
   })
+  it.each([
+    { first: 4, second: 5, third: null, final: 4 },
+    { first: 1, second: 5, third: 3, final: 3 },
+    { first: 1, second: 5, third: null, final: null },
+  ])("reads only the exact persisted version and the existing final severity rule ($first/$second/$third)", async ({ first, second, third, final }) => {
+    state.native.exec("PRAGMA query_only=OFF")
+    const repo = new IntelAnalysisRepository(state.database)
+    const old = { itemId, versionId: firstVersion, contentHash: "first", runId: "recorded-old", status: "completed", provenance: "ai", modelName: "Stored extract model", basis: "{}", createdAt: NOW } as const
+    await repo.insert({ ...old, step: "extract", output: { extract: { eventType: "port_closure", countries: ["MY", "VN"], ports: ["MYPKG", "VNSGN", "JPTYO"], chainStages: ["④", "⑤"] }, content: "RAW_MODEL_RESPONSE_SHOULD_NOT_REACH_HTTP" } })
+    await repo.insert({ ...old, step: "severity", attemptIndex: 1, basis: JSON.stringify({ severity: first }) })
+    await repo.insert({ ...old, step: "severity", attemptIndex: 2, output: { basis: { severity: second } } })
+    if (third !== null) {
+      await repo.insert({ ...old, step: "severity_tiebreak", attemptIndex: 3, status: "reused", output: { basis: { severity: third } } })
+    }
+    const current = (await state.repository.getItem(itemId))!.currentVersionId!
+    await repo.insert({ ...old, versionId: current, contentHash: "second", runId: "current-output", step: "extract", modelName: "Other version model", output: { extract: { eventType: "weather_hazard" } } })
+    before = snapshot()
+    state.native.exec("PRAGMA query_only=ON")
+
+    const historic = await get(`items/${itemId}?versionId=${firstVersion}`)
+    expect(historic.body.selectedVersion.analysis).toMatchObject({
+      eventType: "port_closure",
+      severity: final,
+      prefilter: null,
+      modelNames: ["Stored extract model"],
+      evidence: expect.stringContaining("Article text"),
+      conclusion: {
+        countries: ["MY", "VN"],
+        ports: [{ unlocode: "MYPKG", nameZh: "巴生港" }, { unlocode: "VNSGN", nameZh: "胡志明市" }, { unlocode: "JPTYO", nameZh: null }],
+        chainStages: ["④", "⑤"],
+      },
+    })
+    expect(historic.body.selectedVersion.analysis.evidence).toHaveLength(280)
+    expect(JSON.stringify(historic.body)).not.toContain("RAW_MODEL_RESPONSE_SHOULD_NOT_REACH_HTTP")
+    expect((await get(`items/${itemId}`)).body.selectedVersion.analysis).toEqual({
+      eventType: "weather_hazard",
+      severity: null,
+      prefilter: null,
+      modelNames: ["Other version model"],
+      evidence: "Already licensed excerpt",
+      conclusion: { effectiveFrom: null, effectiveUntil: null, operationalScope: [], countries: [], ports: [], chainStages: [] },
+    })
+    expect((await get(`items/${otherItemId}`)).body.selectedVersion.analysis).toBeNull()
+  })
+  it("falls back to the latest displayable saved run for the exact version", async () => {
+    state.native.exec("PRAGMA query_only=OFF")
+    const repo = new IntelAnalysisRepository(state.database)
+    const success = { itemId, versionId: firstVersion, contentHash: "first", runId: "first-success", status: "completed", provenance: "ai", modelName: "Successful run model", basis: "{}", createdAt: NOW } as const
+    await repo.insert({ ...success, step: "extract", output: { extract: { eventType: "port_closure" } } })
+    await repo.insert({ ...success, step: "severity", attemptIndex: 1, output: { basis: { severity: 3 } } })
+    await repo.insert({ ...success, step: "severity", attemptIndex: 2, output: { basis: { severity: 4 } } })
+    await repo.insert({ ...success, runId: "later-failure", step: "extract", status: "failed", createdAt: "2026-10-13T04:00:00.000Z", modelName: "Failed run model", output: { extract: { eventType: "weather_hazard" } } })
+    before = snapshot()
+    state.native.exec("PRAGMA query_only=ON")
+
+    const historic = await get(`items/${itemId}?versionId=${firstVersion}`)
+    expect(historic.status).toBe(200)
+    expect(historic.body.selectedVersion.analysis).toMatchObject({
+      eventType: "port_closure",
+      severity: 3,
+      modelNames: ["Successful run model"],
+    })
+    const current = await get(`items/${itemId}`)
+    expect(current.status).toBe(200)
+    expect(current.body.selectedVersion.id).not.toBe(firstVersion)
+    expect(current.body.selectedVersion.analysis).toBeNull()
+    expect((await get(`items/${otherItemId}`)).body.selectedVersion.analysis).toBeNull()
+  })
+  it("redacts historical source evidence at its current license and keeps other material hashes out", async () => {
+    state.native.exec("PRAGMA query_only=OFF")
+    const repo = new IntelAnalysisRepository(state.database)
+    const exactRow = { itemId, versionId: firstVersion, contentHash: "first", runId: "recorded-old", status: "completed", provenance: "ai", basis: "{}", createdAt: NOW } as const
+    await repo.insert({ ...exactRow, step: "extract", output: { extract: { eventType: "trade_policy" }, content: "Do not show model content" } })
+    state.native.prepare("UPDATE intel_source SET persistence='disallowed'").run()
+    before = snapshot()
+    state.native.exec("PRAGMA query_only=ON")
+    const historic = await get(`items/${itemId}?versionId=${firstVersion}`)
+    expect(historic.body.selectedVersion.analysis).toEqual({
+      eventType: "trade_policy",
+      severity: null,
+      prefilter: null,
+      modelNames: [],
+      evidence: null,
+      conclusion: { effectiveFrom: null, effectiveUntil: null, operationalScope: [], countries: [], ports: [], chainStages: [] },
+    })
+    expect(JSON.stringify(historic.body)).not.toMatch(/Article text|Do not show model content/)
+
+    state.native.exec("PRAGMA query_only=OFF")
+    await repo.insert({ ...exactRow, step: "severity", contentHash: "mismatch", attemptIndex: 1, output: { basis: { severity: 5 } } })
+    before = snapshot()
+    state.native.exec("PRAGMA query_only=ON")
+    expect((await get(`items/${itemId}?versionId=${firstVersion}`)).body.selectedVersion.analysis).toBeNull()
+  })
+  it.each([false, true])("reads the saved time window and permitted measures and exceptions after a failed run (combined: %s)", async (combined) => {
+    state.native.exec("PRAGMA query_only=OFF")
+    const operation = "仅暂停提空箱"
+    const exception = "提重箱照常"
+    const combinedScope = `${operation}；${exception}`
+    const withheld = "禁止提现场保密货物"
+    const saved = await state.repository.writeEntry({
+      sourceId: "test:read",
+      canonicalUrl: "https://www.tmd.go.th/synthetic-scope",
+      title: "合成作业通知",
+      contentHash: "scope-version",
+      contentScope: "full_text",
+      extractorVersion: "intel-web-list-v1",
+      blocks: [
+        { blockKey: "title", type: "title", order: 0, text: "合成作业通知" },
+        { blockKey: "p0", type: "paragraph", order: 1, text: `${combinedScope}。${"普通公开说明".repeat(50)}。${withheld}` },
+      ],
+      fetchedAt: NOW,
+    })
+    state.native.prepare("UPDATE intel_source SET persistence='excerpt_only' WHERE id = ?").run("test:read")
+    const repo = new IntelAnalysisRepository(state.database)
+    const row = {
+      itemId: saved.itemId,
+      versionId: saved.versionId,
+      contentHash: "scope-version",
+      step: "extract",
+      provenance: "ai",
+      modelName: "Scope model",
+      basis: "{}",
+      createdAt: NOW,
+    } as const
+    const effectiveFrom = "2026-11-30T22:00:00+08:00"
+    const effectiveUntil = "2026-12-01T04:00:00+08:00"
+    const numbers = combined ? { 业务范围: combinedScope } : { 例外: exception, 措施: operation }
+    await repo.insert({
+      ...row,
+      runId: "successful-scope",
+      status: "completed",
+      output: {
+        extract: {
+          eventType: "port_closure",
+          effectiveFrom,
+          effectiveUntil,
+          numbers: { ...numbers, 交货限制: withheld, 编造措施: "暂停全部业务", ignoredNumber: 10 },
+        },
+        content: "RAW_SCOPE_PRIVATE_PAYLOAD",
+      },
+    })
+    await repo.insert({
+      ...row,
+      runId: "later-failure",
+      status: "failed",
+      modelName: "Do not mix this model",
+      createdAt: "2026-10-13T04:00:00.000Z",
+      output: { extract: { eventType: "weather_hazard", effectiveFrom: "2027-01-01" } },
+    })
+    before = snapshot()
+    state.native.exec("PRAGMA query_only=ON")
+
+    const displayed = await get(`items/${saved.itemId}?versionId=${saved.versionId}`)
+    expect(displayed.status).toBe(200)
+    expect(displayed.body.selectedVersion.analysis).toMatchObject({
+      modelNames: ["Scope model"],
+      conclusion: { effectiveFrom, effectiveUntil, operationalScope: combined ? [combinedScope] : [operation, exception] },
+    })
+    expect(JSON.stringify(displayed.body)).not.toMatch(/RAW_SCOPE_PRIVATE_PAYLOAD|禁止提现场保密货物|暂停全部业务/)
+    expect((await get(`items/${otherItemId}`)).body.selectedVersion.analysis).toBeNull()
+
+    state.native.exec("PRAGMA query_only=OFF")
+    state.native.prepare("UPDATE intel_source SET persistence='disallowed' WHERE id = ?").run("test:read")
+    await repo.insert({
+      ...row,
+      runId: "later-partial",
+      status: "completed",
+      createdAt: "2026-10-13T05:00:00.000Z",
+      output: { extract: { eventType: "port_closure", effectiveFrom, effectiveUntil: "12-01T04:00:00", numbers } },
+    })
+    before = snapshot()
+    state.native.exec("PRAGMA query_only=ON")
+    const next = await get(`items/${saved.itemId}?versionId=${saved.versionId}`)
+    expect(next.body.selectedVersion.analysis.conclusion).toEqual({ effectiveFrom, effectiveUntil: null, operationalScope: [], countries: [], ports: [], chainStages: [] })
+    expect(next.body.selectedVersion.analysis.evidence).toBeNull()
+  })
   it("returns coded unknown IDs and rejects cross-item versions or unsupported writes", async () => {
     expect((await get("sources?sourceId=missing")).status).toBe(404)
     expect((await get("items?sourceId=missing")).status).toBe(404)
@@ -170,17 +349,24 @@ describe("intel actual HTTP read routes", () => {
       expect((await get("items")).status).toBe(200)
       expect((await get(`items/${itemId}`)).status).toBe(200)
     }
-    for (const path of ["server/utils/intel-read.ts", "shared/clip-build.ts", "server/intel/content-license.ts", "server/api/shipping/intel/sources.get.ts", "server/api/shipping/intel/items.get.ts", "server/api/shipping/intel/items/[id].get.ts"]) {
+    for (const path of ["server/utils/intel-read.ts", "shared/clip-build.ts", "server/intel/content-license.ts", "server/intel/version-analysis-read.ts", "server/api/shipping/intel/sources.get.ts", "server/api/shipping/intel/items.get.ts", "server/api/shipping/intel/items/[id].get.ts"]) {
       const code = readFileSync(path, "utf8")
       expect(code).not.toMatch(/(?:bootstrap|initShipping|recoverIntel|secureFetch|collectIntel|providers\/|runtime\/|paid|translation|fetch\()/)
       const imports = [...code.matchAll(/from\s+["']([^"']+)["']/g)].map(match => match[1])
-      expect(imports.every(module => ["h3", "@shared/manual-clip", "@shared/clip-build", "#/database/intel", "#/intel/content-license", "#/intel/manual-catalog", "#/intel/manual-license", "#/utils/intel-read"].includes(module))).toBe(true)
+      expect(imports.every(module => ["h3", "db0", "@shared/manual-clip", "@shared/manual-notice", "@shared/clip-build", "@shared/intel-version-analysis", "@shared/shipping-chain-stages", "#/database/intel", "#/database/intel-analysis", "#/database/port-directory", "#/intel/content-license", "#/intel/industry/selection", "#/intel/label-service", "#/intel/manual-catalog", "#/intel/manual-license", "#/intel/version-analysis-read", "#/utils/intel-read"].includes(module))).toBe(true)
       expect(code).not.toMatch(/\b(?:eval|require|import)\s*\(/)
     }
     // The new leaf is only a compile-time capability; it has no imports or
     // runtime environment/global/network lookup hidden behind that allowance.
     const policy = readFileSync("shared/clip-build.ts", "utf8").replace(/\/\/[^\n]*/g, "")
     expect(policy).not.toMatch(/\b(?:process|globalThis|fetch|XMLHttpRequest|require|import)\b/)
+    const stageLabels = readFileSync("shared/shipping-chain-stages.ts", "utf8")
+    expect(stageLabels).not.toMatch(/\b(?:process|globalThis|fetch|require|import)\b/)
+    const portRepo = readFileSync("server/database/port-directory.ts", "utf8")
+    const portReadStart = portRepo.indexOf("async getPortByUNLocode(")
+    const portRead = portRepo.slice(portReadStart, portRepo.indexOf("\n  }", portReadStart))
+    expect(portRead).toContain("SELECT")
+    expect(portRead).not.toMatch(/\.(?:run|exec)\(|\b(?:INSERT|UPDATE|DELETE|BEGIN|PRAGMA)\b/)
     // Repository has write APIs, but these named methods' bodies contain only bound SELECT statements.
     const repo = readFileSync("server/database/intel.ts", "utf8")
     for (const method of ["listSourcesPage", "listItemsPage", "getItem", "listVersionsPage", "getVersion", "listRecentRuns", "getSource", "readVersionBlocks", "getManualVersionAction"]) {

@@ -5,6 +5,8 @@ import type { IntelRepository } from "#/database/intel"
 import { parseFeedEntries } from "#/providers/feed"
 import { type ArticleLookup, type ArticleTransport, secureFetchArticle } from "#/services/article-fetch-security"
 import type { IntelSourceSeed } from "#/intel/sources"
+import { TIKTOK_POLICY_PAGE_EXTRACTOR, TIKTOK_POLICY_PAGE_SOURCE, isTikTokPolicyPageSource } from "#/intel/sources"
+import { extractTikTokPolicyPage } from "#/intel/policy-page-intake"
 import { WEB_LIST_DUPLICATE_CONFLICT, type WebListEntry, fromHtml } from "#/intel/sources/web-list"
 import { assertSupportedConfig } from "#/intel/sources/config-keys"
 import { JSON_LIST_HTML_MAX_BYTES, assertJsonListConfig, fromJson } from "#/intel/sources/json-list"
@@ -83,7 +85,15 @@ export async function collectIntelSource(repository: IntelRepository, seed: Inte
 
   let body: string
   let finalUrl: string
-  if (seed.kind === "web_list") {
+  const wholePage = seed.tiktokPolicyPage === true
+  if (wholePage) {
+    try {
+      const source = await repository.getSource(seed.id)
+      if (!source || !isTikTokPolicyPageSource(seed) || !isTikTokPolicyPageSource(source)) return await fail("config_invalid", "TikTok Shop whole-page source is outside its configured excerpt scope")
+    } catch (error) {
+      return await fail("config_invalid", message(error, "TikTok Shop whole-page source unavailable"))
+    }
+  } else if (seed.kind === "web_list") {
     try {
       assertSupportedConfig(seed.webList)
     } catch (error) {
@@ -100,8 +110,11 @@ export async function collectIntelSource(repository: IntelRepository, seed: Inte
     }
   }
   try {
-    const response = await secureFetchArticle(seed.url, { policy: sourcePolicy(seed), sourceCa: seed.sourceCa, sourceHeaderLimit: seed.sourceHeaderLimit, lookup: deps.lookup, transport: deps.transport, ...(seed.kind === "json_list" && seed.jsonList?.htmlScriptSelector ? { maxBytes: JSON_LIST_HTML_MAX_BYTES } : {}) })
+    const response = await secureFetchArticle(seed.url, { policy: sourcePolicy(seed), sourceCa: seed.sourceCa, sourceHeaderLimit: seed.sourceHeaderLimit, lookup: deps.lookup, transport: deps.transport, ...(seed.kind === "json_list" && seed.jsonList?.htmlScriptSelector ? { maxBytes: JSON_LIST_HTML_MAX_BYTES } : {}), ...(wholePage ? { maxRedirects: 0 } : {}) })
     if (!response.ok) return await fail(response.code, response.message)
+    if (wholePage && (response.status !== 200 || response.finalUrl !== TIKTOK_POLICY_PAGE_SOURCE.url || !/^(?:text\/html|application\/xhtml\+xml)(?:;|$)/i.test(response.contentType ?? ""))) {
+      return await fail("policy_page_incomplete", "TikTok Shop response is not a complete HTML policy page")
+    }
     body = response.body
     finalUrl = response.finalUrl
   } catch (error) {
@@ -109,8 +122,15 @@ export async function collectIntelSource(repository: IntelRepository, seed: Inte
   }
 
   let entries: (ReturnType<typeof parseFeedEntries>["entries"][number] | WebListEntry)[]
+  let policyPage: ReturnType<typeof extractTikTokPolicyPage>
   try {
-    entries = seed.kind === "json_list" ? fromJson(body, finalUrl, seed.jsonList!, sourcePolicy(seed)) : seed.kind === "web_list" ? fromHtml(body, finalUrl, seed.webList!, sourcePolicy(seed)) : parseFeedEntries(body, finalUrl).entries
+    if (wholePage) {
+      policyPage = extractTikTokPolicyPage(body)
+      if (!policyPage) return await fail("policy_page_incomplete", "No complete dated clauses in TikTok Shop response")
+      entries = [{ title: policyPage.title, canonicalUrl: finalUrl, summary: "", bodyText: "" }]
+    } else {
+      entries = seed.kind === "json_list" ? fromJson(body, finalUrl, seed.jsonList!, sourcePolicy(seed)) : seed.kind === "web_list" ? fromHtml(body, finalUrl, seed.webList!, sourcePolicy(seed)) : parseFeedEntries(body, finalUrl).entries
+    }
   } catch (error) {
     if (seed.kind === "web_list" && error instanceof Error && error.message === WEB_LIST_DUPLICATE_CONFLICT) return await fail(WEB_LIST_DUPLICATE_CONFLICT, WEB_LIST_DUPLICATE_CONFLICT)
     return await fail("parse_failed", message(error, "parse failed"))
@@ -122,9 +142,10 @@ export async function collectIntelSource(repository: IntelRepository, seed: Inte
   let committed = 0
   for (const entry of entries) {
     const dateEvidence = "dateEvidence" in entry ? entry.dateEvidence : undefined
-    // Existing RSS and web_list identities are unchanged. JSON has its own date-scoped contract.
-    const extractorVersion = seed.kind === "json_list" ? "intel-json-list-v1" : seed.kind === "web_list" ? "intel-web-list-v1" : INTEL_EXTRACTOR_VERSION
-    const identity = seed.kind === "web_list" || seed.kind === "json_list" ? JSON.stringify([extractorVersion, entry.title, entry.bodyText, dateEvidence]) : `${entry.title}\n${entry.bodyText}`
+    const extractorVersion = policyPage ? TIKTOK_POLICY_PAGE_EXTRACTOR : seed.kind === "json_list" ? "intel-json-list-v1" : seed.kind === "web_list" ? "intel-web-list-v1" : INTEL_EXTRACTOR_VERSION
+    const identity = policyPage
+      ? JSON.stringify([extractorVersion, policyPage.blocks, policyPage.policyPageEvidence])
+      : seed.kind === "web_list" || seed.kind === "json_list" ? JSON.stringify([extractorVersion, entry.title, entry.bodyText, dateEvidence]) : `${entry.title}\n${entry.bodyText}`
     const contentHash = createHash("sha256").update(identity).digest("hex")
     try {
       const written = await repository.writeEntry({
@@ -137,7 +158,8 @@ export async function collectIntelSource(repository: IntelRepository, seed: Inte
         contentHash,
         contentScope: scope,
         extractorVersion,
-        blocks: licensedBlocks(scope, entry.title, entry.bodyText),
+        blocks: policyPage?.blocks ?? licensedBlocks(scope, entry.title, entry.bodyText),
+        policyPageEvidence: policyPage?.policyPageEvidence,
         fetchedAt: nowIso,
       })
       committed++

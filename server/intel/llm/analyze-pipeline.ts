@@ -14,6 +14,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { Buffer } from "node:buffer"
 import type { Database } from "db0"
+import type { PolicyAiExplanation } from "@shared/policy"
 import type { IntelRepository } from "#/database/intel"
 import { type IntelAnalysisRecord, IntelAnalysisRepository, type IntelAnalysisStep } from "#/database/intel-analysis"
 import { readClipAudit } from "#/intel/manual-license"
@@ -91,6 +92,8 @@ export interface ExtractedIntel {
   /** Explicit platform evidence only; null when unknown. Never infer from eventType alone. */
   platform: "tiktok_shop" | "shopee" | "lazada" | null
   dimensions: DimensionScores
+  /** Absent on legacy extracts; present for policy analysis, even when both sections lack evidence. */
+  policyExplanation?: PolicyAiExplanation
   /** Explicit routine-notice evidence from extract when present. */
   routineNotice?: boolean | null
 }
@@ -347,7 +350,30 @@ export function parsePrefilterDecision(raw: unknown, contentMissing: boolean): P
   return decision
 }
 
-export function parseExtractOutput(raw: unknown): ExtractedIntel | null {
+function readPolicyExplanation(raw: unknown): PolicyAiExplanation | undefined {
+  if (raw === undefined) return undefined
+  const value = coerceRawObject(raw)
+  function section(rawSection: unknown): PolicyAiExplanation["summary"] {
+    const part = coerceRawObject(rawSection)
+    const text = typeof part?.text === "string" ? part.text.trim() : ""
+    const quote = typeof part?.quote === "string" ? part.quote.trim() : ""
+    return text && text.length <= 200 && quote.length >= 6 && quote.length <= 180 ? { text, quote } : null
+  }
+  return { summary: section(value?.summary), impact: section(value?.impact) }
+}
+
+export function groundPolicyExplanation(
+  explanation: PolicyAiExplanation,
+  title: string,
+  bodyText: string | null,
+): PolicyAiExplanation {
+  function grounded(part: PolicyAiExplanation["summary"]): PolicyAiExplanation["summary"] {
+    return part && (title.includes(part.quote) || bodyText?.includes(part.quote)) ? part : null
+  }
+  return { summary: grounded(explanation.summary), impact: grounded(explanation.impact) }
+}
+
+export function parseExtractOutput(raw: unknown, sent?: { title: string, bodyText: string | null }): ExtractedIntel | null {
   const obj = coerceRawObject(raw)
   if (!obj || !isEventType(obj.eventType)) return null
   const dimsRaw = obj.dimensions
@@ -391,6 +417,13 @@ export function parseExtractOutput(raw: unknown): ExtractedIntel | null {
     if (routineNotice === undefined) return null
   }
 
+  let policyExplanation: PolicyAiExplanation | undefined
+  if (obj.eventType === "customs_rule" || obj.eventType === "trade_policy" || obj.eventType === "platform_rule") {
+    policyExplanation = readPolicyExplanation(obj.policyExplanation)
+    if (sent) {
+      policyExplanation = groundPolicyExplanation(policyExplanation ?? { summary: null, impact: null }, sent.title, sent.bodyText)
+    }
+  }
   return {
     eventType: obj.eventType,
     countries,
@@ -410,6 +443,7 @@ export function parseExtractOutput(raw: unknown): ExtractedIntel | null {
     platform,
     dimensions: { impact, scope, urgency, actionability },
     routineNotice: routineNotice ?? null,
+    ...(policyExplanation === undefined ? {} : { policyExplanation }),
   }
 }
 
@@ -1087,7 +1121,7 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
         receiptIds.push(result.receiptId)
         await validateExplicitResponse(input, result, "extract")
         const content = chatContentFromReceiptResponse(result.response)
-        const parsed = parseExtractOutput(content)
+        const parsed = parseExtractOutput(content, { title, bodyText })
         if (!parsed) {
           const row = await analysisRepo.insert({
             runId,
@@ -1177,14 +1211,15 @@ export async function runOfflineAnalyze(input: AnalyzePipelineInput): Promise<An
   // ---------- dual severity (+ optional third median) ----------
   const severityScores: number[] = []
   const severityBases: SeverityBasis[] = []
-  const extractFingerprint = sha256Json(extract)
+  const { policyExplanation: _policyExplanation, ...severityExtract } = extract
+  const extractFingerprint = sha256Json(severityExtract)
 
   async function runSeverityAttempt(attemptIndex: number, step: IntelAnalysisStep): Promise<"ok" | "fail"> {
     const attemptTag = `severity-${attemptIndex}`
     const userMsg = buildSeverityUserMessage({
       title,
       bodyText,
-      extract,
+      extract: severityExtract,
       attemptIndex,
     })
     const reuseKey = reuseKeyForBinding(

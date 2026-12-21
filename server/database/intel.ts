@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto"
 import type { Database } from "db0"
 import type { ClipAudit } from "@shared/manual-clip"
+import type { ManualNoticeMetadata } from "@shared/manual-notice"
 import type { WebDate } from "#/intel/sources/web-list"
+import type { PageParagraphIdentity } from "#/intel/policy-page-evidence"
+import { TIKTOK_POLICY_PAGE_EXTRACTOR, TIKTOK_POLICY_PAGE_SOURCE, isTikTokPolicyPageSource } from "#/intel/sources"
 
 export type IntelPersistence = "full" | "excerpt_only" | "disallowed"
 export type IntelContentScope = "full_text" | "excerpt" | "metadata_only"
@@ -68,7 +71,7 @@ export interface IntelCurrentChange {
 export type IntelWriteOutcome = "created" | "unchanged" | "revised" | "restored"
 
 export interface IntelManualAction {
-  metadata?: ClipAudit
+  metadata?: ClipAudit | { noticeMetadata: ManualNoticeMetadata }
   requestId: string
   payloadHash: string
   sourceId: string
@@ -90,6 +93,7 @@ export interface IntelItemRecord {
 
 export interface IntelEntryWrite {
   dateEvidence?: WebDate
+  policyPageEvidence?: PageParagraphIdentity[]
   sourceId: string
   canonicalUrl: string
   title: string
@@ -151,13 +155,15 @@ function mapItem(row: Row): IntelItemRecord {
 }
 
 function mapVersion(row: Row): IntelVersionRecord {
+  const evidence = row.date_evidence == null ? null : JSON.parse(String(row.date_evidence)) as (WebDate & { tiktokPolicyPage?: PageParagraphIdentity[] }) | null
+  const { tiktokPolicyPage: _internal, ...publicationEvidence } = evidence ?? {}
   return {
     sourcePublishedAt: str(row.source_published_at),
     sourceUpdatedAt: str(row.source_updated_at),
     id: String(row.id),
     itemId: String(row.item_id),
     contentHash: String(row.content_hash),
-    dateEvidence: row.date_evidence == null ? null : JSON.parse(String(row.date_evidence)) as WebDate,
+    dateEvidence: Object.keys(publicationEvidence).length ? publicationEvidence as WebDate : null,
     contentScope: row.content_scope as IntelContentScope,
     extractorVersion: String(row.extractor_version),
     fetchedAt: String(row.fetched_at),
@@ -168,6 +174,25 @@ function mapVersion(row: Row): IntelVersionRecord {
 /** Repository for the R2 intel tables (021/022). Reads never trigger fetching. */
 export class IntelRepository {
   constructor(private readonly db: Database) {}
+
+  /** Derived whole-page evidence stays internal to the exact saved version and out of public/material reads. */
+  async readPolicyPageEvidence(itemId: string, versionId: string, contentHash: string): Promise<PageParagraphIdentity[] | undefined> {
+    const row = await this.db.prepare(`
+      SELECT v.date_evidence FROM intel_item_version v
+      JOIN intel_item i ON i.id = v.item_id
+      JOIN intel_source s ON s.id = i.source_id
+      WHERE v.item_id = ? AND v.id = ? AND v.content_hash = ? AND v.extractor_version = ?
+        AND v.content_scope = 'excerpt' AND s.persistence IN ('excerpt_only', 'full')
+        AND i.source_id = ? AND s.catalog_id = ? AND s.kind = 'web_list' AND i.canonical_url = ? AND s.url = ?
+    `).get(itemId, versionId, contentHash, TIKTOK_POLICY_PAGE_EXTRACTOR, TIKTOK_POLICY_PAGE_SOURCE.id, TIKTOK_POLICY_PAGE_SOURCE.catalogId, TIKTOK_POLICY_PAGE_SOURCE.url, TIKTOK_POLICY_PAGE_SOURCE.url) as Row | undefined
+    try {
+      if (typeof row?.date_evidence !== "string") return undefined
+      const value: unknown = JSON.parse(row.date_evidence)?.tiktokPolicyPage
+      return Array.isArray(value) && value.length > 0 ? value as PageParagraphIdentity[] : undefined
+    } catch {
+      return undefined
+    }
+  }
 
   async listSourcesPage(limit: number, offset: number, id?: string): Promise<IntelSourceRecord[]> {
     const rows = await this.db.prepare(`SELECT * FROM intel_source ${id ? "WHERE id = ?" : ""} ORDER BY id LIMIT ? OFFSET ?`).all(...(id ? [id, limit, offset] : [limit, offset])) as Row[]
@@ -349,6 +374,10 @@ export class IntelRepository {
    */
   async writeEntry(entry: IntelEntryWrite, manual?: IntelManualAction): Promise<{ outcome: IntelWriteOutcome, created: boolean, revised: boolean, itemId: string, versionId: string }> {
     return this.transaction(async () => {
+      if (entry.extractorVersion === TIKTOK_POLICY_PAGE_EXTRACTOR) {
+        const source = await this.getSource(entry.sourceId)
+        if (!source || !isTikTokPolicyPageSource(source) || entry.canonicalUrl !== source.url || entry.contentScope !== "excerpt" || manual) throw new Error("policy_page_scope_changed")
+      }
       if (manual) {
         const old = await this.manualReplay(manual)
         if (old) return { outcome: old.outcome as IntelWriteOutcome, created: old.outcome === "created", revised: ["revised", "restored"].includes(String(old.outcome)), itemId: String(old.item_id), versionId: String(old.version_id) }
@@ -379,10 +408,16 @@ export class IntelRepository {
         return finish({ outcome: "restored", created: false, revised: true, itemId, versionId })
       }
       const versionId = randomUUID()
+      const storedEvidence = entry.extractorVersion === TIKTOK_POLICY_PAGE_EXTRACTOR && entry.contentScope === "excerpt" && entry.policyPageEvidence?.length
+        ? {
+            ...entry.dateEvidence,
+            tiktokPolicyPage: entry.policyPageEvidence.map(({ date, hash, excerpt }) => ({ date, hash, excerpt: excerpt && { start: excerpt.start, end: excerpt.end } })),
+          }
+        : entry.dateEvidence
       await this.db.prepare(`
         INSERT INTO intel_item_version (id, item_id, content_hash, fetched_at, extractor_version, content_scope, source_published_at, source_updated_at, created_at, date_evidence)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(versionId, itemId, entry.contentHash, entry.fetchedAt, entry.extractorVersion, entry.contentScope, entry.publishedAt ?? null, entry.sourceUpdatedAt ?? null, entry.fetchedAt, entry.dateEvidence ? JSON.stringify(entry.dateEvidence) : null)
+      `).run(versionId, itemId, entry.contentHash, entry.fetchedAt, entry.extractorVersion, entry.contentScope, entry.publishedAt ?? null, entry.sourceUpdatedAt ?? null, entry.fetchedAt, storedEvidence ? JSON.stringify(storedEvidence) : null)
       for (const block of entry.blocks) {
         await this.db.prepare(`
           INSERT INTO intel_item_block (id, version_id, block_key, block_order, block_type, text) VALUES (?, ?, ?, ?, ?, ?)

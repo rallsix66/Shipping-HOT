@@ -40,6 +40,8 @@ export const SHARED_LLM_BUDGET_CAPABILITIES = [
   "translation",
   "llm_test_chat",
   "llm_test_embedding",
+  "llm_test_configured_chat",
+  "llm_test_configured_embedding",
   "intel_prefilter",
   "intel_extract",
   "intel_group",

@@ -4,6 +4,7 @@ import th2026 from "../data/annual-calendar/TH-2026.json"
 import my2026 from "../data/annual-calendar/MY-2026.json"
 import ph2026 from "../data/annual-calendar/PH-2026.json"
 import vn2026 from "../data/annual-calendar/VN-2026.json"
+import cn2026 from "../data/annual-calendar/CN-2026.json"
 
 interface RawDataset {
   countryCode: string
@@ -18,15 +19,16 @@ const warnings: Record<string, string> = {
   "MY-2026": "联邦表及已核查追加日期；州别例外和替代休假未全部展开，不是全州完整日历。",
   "PH-2026": "年度及后续公告参考（已补 PCO/PIA 官方页面，Official Gazette 签署原件待取；Lawphil 为法律文本镜像）；特别工作日不是休假。",
   "VN-2026": "参考政府说明；公职安排与企业方案不同，劳动法正式全文核验仍待补齐。",
+  "CN-2026": "国务院办公厅通知所列放假和调休上班日期；港口、海关作业以各自公告为准。",
   "MY-2027": "马来西亚 2027 联邦与州别公共假日；替代休假规则须逐项核对，不等于港口停工。",
 }
 
 // Explicit registry of display-approved annual snapshots. To publish a new year,
 // add `<COUNTRY>-<YEAR>.json` and its import here; the service then serves it with
 // no database, Repository, Runtime Job, cache or Provider.
-const registry = [id2026, th2026, my2026, ph2026, vn2026] as unknown as RawDataset[]
+const registry = [id2026, th2026, my2026, ph2026, vn2026, cn2026] as unknown as RawDataset[]
 
-const countries: AnnualCountry[] = ["ID", "TH", "MY", "PH", "VN"]
+const countries: AnnualCountry[] = ["ID", "TH", "MY", "PH", "VN", "CN"]
 // Years selectable in the existing /calendar page.
 const supportedYears = [2026, 2027]
 
@@ -37,6 +39,7 @@ const status2027: Record<AnnualCountry, { status: AnnualCountryStatus, detailZh:
   MY: { status: "published_not_imported", detailZh: "BKPP/JPM 已公布 Hari Kelepasan Am 2027；官方文件尚未取得/导入。" },
   PH: { status: "not_published", detailZh: "截至 2026-09-12 未找到 2027 年度公告。" },
   VN: { status: "proposal_not_effective", detailZh: "内务部 2027 春节 7 天提案，待总理审批，尚未生效。" },
+  CN: { status: "published_not_imported", detailZh: "当前仅录入中国 2026 年安排，2027 年资料未导入。" },
 }
 
 function buildDataset(data: RawDataset): AnnualDataset {

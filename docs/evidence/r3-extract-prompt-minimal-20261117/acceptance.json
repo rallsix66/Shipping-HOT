@@ -1,0 +1,198 @@
+{
+  "date": "2026-11-17",
+  "baseline": "fdb12e49bb674e0ee3215610c1d0e283f384e25e",
+  "branch": "codex/shipping-hot-r3-real-ingress-20261117",
+  "state": "uncommitted; pending independent review",
+  "statusText": "提示词最小修正已完成并离线验证，真实模型改进效果待后续批准复测。",
+  "productionFiles": [
+    "server/intel/industry/prompts.ts"
+  ],
+  "testFiles": [
+    "server/intel/llm/analyze-pipeline.test.ts",
+    "server/intel/llm/explicit-analysis.test.ts"
+  ],
+  "inheritedDirtyFiles": 9,
+  "prompt": {
+    "id": "extract-v3",
+    "hash": "17eaf3df25c3c01b2e43372c793a47384ecd3e6848c030db2fc85e4938f68fb2",
+    "previousHash": "4a8ac43c50846774b0be6d22009734f11a32b92e9c2880997da76142ec89c5f7",
+    "priorTextPrefixUnchanged": true,
+    "prefilterHash": "8e2ec3066fbdf01ad27b64cfb56a70e6cc0461b41e7d7665bc3cf70c9077a7cd",
+    "severityHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+    "addedRawUtf8Bytes": 1381,
+    "addedSerializedRequestBytes": 1384
+  },
+  "gates": {
+    "focused": {
+      "files": 2,
+      "passed": 36,
+      "failed": 0,
+      "exitCode": 0
+    },
+    "affected": {
+      "files": 7,
+      "passed": 95,
+      "failed": 0,
+      "exitCode": 0
+    },
+    "typecheckExit": 0,
+    "lintExit": 0,
+    "buildExit": 0,
+    "fullVitest": "NOT_RUN; unaffected evidence reused",
+    "s7": "NOT_RUN",
+    "install": "reused; no dependency change",
+    "node": "v24.15.0",
+    "abi": "137",
+    "pnpm": "10.30.3"
+  },
+  "checks": {
+    "actualBoundedFakeHttpExtractSystemUsesCurrentText": true,
+    "planAndPersistedExtractHashMatch": true,
+    "completeInputProjectionContainsNewRules": true,
+    "selfConsistentOldPlanRejectedBeforeSecretAndPaidClaim": true,
+    "authoredFlatNumbersAndNullDatesSupported": true,
+    "offlineResultsAreNotLiveModelEffectProof": true
+  },
+  "preservation": {
+    "originalRawProofHashesVerified": 30,
+    "oldRealRegistryAndDataUntouched": true,
+    "inheritedFiles": [
+      {
+        "path": "docs/architecture.md",
+        "sha256": "6b176ba57f10eb3313b0ba8b53bab8dbe07b1a6de96e8191790f5b53149f7307",
+        "byteUnchanged": true
+      },
+      {
+        "path": "docs/design/r3-explicit-analysis-cli-contract.md",
+        "originalBodyRetained": true,
+        "change": "additive current-version pointer only"
+      },
+      {
+        "path": "docs/status.md",
+        "originalBodyRetained": true,
+        "change": "additive current-version pointer only"
+      },
+      {
+        "path": "server/intel/llm/explicit-real-evidence.ts",
+        "sha256": "7d3a1aaebcb12728360ae9bd6945e5ee8592e42e8015fa715a3ca961dc87fde2",
+        "byteUnchanged": true
+      },
+      {
+        "path": "docs/evidence/r3-small-sample-preparation-20261117/README.md",
+        "originalBodyRetained": true,
+        "change": "additive current-version pointer only"
+      },
+      {
+        "path": "docs/evidence/r3-small-sample-preparation-20261117/closeout.md",
+        "sha256": "b5f424444bfcc48968447f76295fe7d804442d6e7b04a0c54fcfc20fd1bf4b81",
+        "byteUnchanged": true
+      },
+      {
+        "path": "docs/evidence/r3-small-sample-preparation-20261117/execution-results.json",
+        "sha256": "b6b1f62482f4d616a7d4988f9996663e3af91b90d1d1c9753462b11f6d1d281f",
+        "byteUnchanged": true
+      },
+      {
+        "path": "docs/evidence/r3-small-sample-preparation-20261117/samples.json",
+        "sha256": "ed44a880925e69d8bc09d3b8490bd17e5eaebb627ae904ca12d5877df85ddb2c",
+        "byteUnchanged": true
+      },
+      {
+        "path": "docs/evidence/r3-small-sample-preparation-20261117/user-batch-execution-decision.md",
+        "sha256": "7f50dc4053490ff969c9864a677ea57fd77f4a84ce7b4204a3ef809d679f6323",
+        "byteUnchanged": true
+      }
+    ],
+    "originalSixSampleModelCallsRemain": 24,
+    "originalSixSampleEstimatedCostCny": 0.034976,
+    "originalInvoiceAmountStillUnknown": true,
+    "preview5173Untouched": true
+  },
+  "structuralLimits": {
+    "noSchemaChange": true,
+    "numbers": "flat string/number/null values; no nested object; existing8192-character string limit",
+    "extract": "existing8192-byte/output-token limits unchanged",
+    "semanticGrounding": "parser validates shapes/calendar, not factual evidence or model compliance"
+  },
+  "realModelCallsThisRound": 0,
+  "realSecretReadsThisRound": 0,
+  "realMaterialImportsThisRound": 0,
+  "realBudgetWritesThisRound": 0,
+  "humanLabelWritesThisRound": 0,
+  "additionalSpendThisRound": 0,
+  "liveImprovement": "NOT_RUN; requires later specific approval; no six-sample rerun",
+  "independentReview": "pending",
+  "r3OverallPass": false,
+  "s7": "NOT_RUN",
+  "sourceAndLogHashes": [
+    {
+      "path": "server/intel/industry/prompts.ts",
+      "sha256": "cef5c19633f806d335ab1589c28007d7e87e9061b18e5ff25c490304ffb3634c"
+    },
+    {
+      "path": "server/intel/llm/analyze-pipeline.test.ts",
+      "sha256": "622e4414d9b4b391a6cefa99c0b71b3cc092d3ce3942c4f843bc7139a0d443d6"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis.test.ts",
+      "sha256": "1735f6aea652b126baf0d0f5c26c4c5dc6e991ec97537dcd8c55dc2f51528d8a"
+    },
+    {
+      "path": ".tmp/prompt-minimal-20261117/focused-tests.txt",
+      "sha256": "b4eedf70dc97a12e1009f660536d0a671229638fbfb770a227a58157510868af"
+    },
+    {
+      "path": ".tmp/prompt-minimal-20261117/affected-tests.txt",
+      "sha256": "e2e50df6adf9f39dc6e654c6dd5bc003b15fa1e06f09d5fef2b9ae7ae0041c21"
+    },
+    {
+      "path": ".tmp/prompt-minimal-20261117/build.txt",
+      "sha256": "3ad5777518276eadda5637f97b603aecd3aa2ec5ecdf43639990c847af76ed33"
+    },
+    {
+      "path": ".tmp/prompt-minimal-20261117/typecheck.txt",
+      "sha256": "727d6b47e3bda2adf5bb36d7f064d1134f8c3cc91e75fd79d5cfbe450699ab51"
+    },
+    {
+      "path": ".tmp/prompt-minimal-20261117/lint.txt",
+      "sha256": "96e289e4ea102c7414def6225f210fa104067cdf07fdee3c3f93040694867192"
+    },
+    {
+      "path": ".tmp/prompt-minimal-20261117/neat-inventory.txt",
+      "sha256": "777df0349ef344da18d028776d390395175dfc2362af4c4ff9ccbe52ad767764"
+    },
+    {
+      "path": ".tmp/prompt-minimal-20261117/baseline.json",
+      "sha256": "672b7acc10b8ebe372336a5d6a37375b9535d9758559107726b7a7aca08030c2"
+    },
+    {
+      "path": ".tmp/prompt-minimal-20261117/verification.json",
+      "sha256": "40c15398203ca40e27710cea6525364c7f92abe8faa148498724c866346b742f"
+    },
+    {
+      "path": ".tmp/prompt-minimal-20261117/neat-inventory-final.txt",
+      "sha256": "1ff9843666b11ac1280815538c1313aedfc742a661c638f793b840b4441f54cf"
+    }
+  ],
+  "closeout": {
+    "skill": "C:/Users/Administrator/.agents/skills/neat-freak/SKILL.md",
+    "inventoryExitCode": 0,
+    "initialMarkdownFilesInventoried": 379,
+    "cleanupPerformed": false,
+    "memory": "read-only/out-of-scope",
+    "finalInventory": {
+      "exitCode": 0,
+      "markdownFilesInventoried": 381,
+      "log": ".tmp/prompt-minimal-20261117/neat-inventory-final.txt"
+    }
+  },
+  "documentationVerification": {
+    "log": ".tmp/prompt-minimal-20261117/final-verification.json",
+    "sha256": "bd4bdbe7f1f489e07ce2099a0549dbf10607439faa08c913ba5c29a4fa7fa25f",
+    "localLinksChecked": 9,
+    "incrementalWhitespace": "PASS",
+    "sensitiveHits": 0,
+    "scannerPositiveControls": 7,
+    "oldOriginalProofHashesUnchanged": 30
+  }
+}

@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs"
 import NativeDatabase from "better-sqlite3"
 import { createDatabase } from "db0"
 import { describe, expect, it } from "vitest"
 import { portDirectoryBaseline } from "@shared/port-directory"
 import { ShippingRepository, initShippingTables } from "#/database/shipping"
+import { JMA_TARGET_TC_URL } from "#/providers/jma-tropical-cyclone"
 import { createTropicalCycloneSyncJob } from "#/runtime/tropical-cyclone-sync-job"
 import { getTropicalCyclonePanel } from "#/services/tropical-cyclone-panel"
 
@@ -30,6 +32,51 @@ function createNativeDatabase() {
 }
 
 describe("tropical cyclone sync job", () => {
+  it("saves matching wind circles with the issue and keeps the new path when optional wind data is stale", async () => {
+    const { database, native } = createNativeDatabase()
+    await initShippingTables(database, "real")
+    const repository = new ShippingRepository(database, "real")
+    const specifications = readFileSync("server/fixtures/jma/TC2636-specifications.min.json", "utf8")
+    const calls: string[] = []
+    const now = () => new Date("2026-10-25T07:10:00Z")
+    let issuedAt = "2026-10-25T06:45:00Z"
+    const options = {
+      database,
+      repository,
+      dataMode: "real" as const,
+      intervalMs: 60_000,
+      now,
+      fetcher: async (url: string) => {
+        calls.push(url)
+        if (url === JMA_TARGET_TC_URL) return Response.json([{ tropicalCyclone: "TC2636" }])
+        if (url.endsWith("specifications.json")) return new Response(specifications)
+        return Response.json([
+          { part: "title", typhoonNumber: "2630", issue: { UTC: issuedAt } },
+          { part: { en: "Analysis" }, advancedHours: 0, validtime: { UTC: "2026-10-25T06:00:00Z" }, center: [30, 125.4] },
+        ])
+      },
+    }
+    expect((await createTropicalCycloneSyncJob(options).run()).status).toBe("success")
+    expect(calls.filter(url => url.endsWith("specifications.json"))).toEqual([])
+    const job = createTropicalCycloneSyncJob({ ...options, includeWindCircles: true })
+    expect((await job.run()).status).toBe("success")
+    const panel = () => getTropicalCyclonePanel(new ShippingRepository(database, "real"), { now: now() })
+    expect((await panel()).cyclones[0]?.windCircles).toMatchObject({
+      issuedAt,
+      rows: [
+        { kind: "analysis", validAt: "2026-10-25T06:00:00Z", storm: [] },
+        { kind: "forecast", validAt: "2026-10-25T18:00:00Z", storm: [] },
+      ],
+    })
+
+    issuedAt = "2026-10-25T07:00:00Z"
+    expect((await job.run()).status).toBe("success")
+    const updated = (await panel()).cyclones[0]
+    expect(updated?.current).toMatchObject({ lat: 30, lon: 125.4 })
+    expect(updated?.windCircles).toBeUndefined()
+    native.close()
+  })
+
   it("runs job → repository → panel and retains path times on detail failure", async () => {
     const { database, native } = createNativeDatabase()
     await initShippingTables(database, "real")

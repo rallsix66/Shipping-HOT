@@ -5,8 +5,8 @@ import NativeDatabase from "better-sqlite3"
 import { createDatabase } from "db0"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { ClipAudit } from "@shared/manual-clip"
-import { initShippingTables } from "#/database/shipping"
-import { readDatabaseMetadata } from "#/database/runtime"
+import { ShippingRepository, initShippingTables } from "#/database/shipping"
+import { defaultShippingSettings, readDatabaseMetadata } from "#/database/runtime"
 import {
   LLM_SECRET_REF_PREFIX,
   LlmRegistryError,
@@ -19,6 +19,7 @@ import { admitModelPayload } from "#/intel/llm/model-payload-gate"
 import { resolveStepBinding } from "#/intel/llm/registry"
 import { MOCK_TRANSPORT_LABEL, createMockOpenAiTransport } from "#/intel/llm/openai-compatible.mock"
 import { runLlmTestConnection } from "#/intel/llm/test-connection"
+import { testConfiguredModel } from "#/intel/llm/test-configured-model"
 import { type ReceiptRequest, paidRequest } from "#/intel/llm/receipts"
 import type { SecretStore } from "#/providers/contracts"
 import { llmRegistryMigration } from "#/database/migrations/031-llm-registry"
@@ -1065,5 +1066,129 @@ describe("test-connection mock", () => {
       now: () => T0,
     })
     expect(ok.ok).toBe(true)
+  })
+})
+
+describe("configured-model connection test", () => {
+  async function seed(monthlyBudget: number) {
+    const { db, native } = await setup()
+    const providers = await seedTwoProviders(new LlmRegistryRepository(db))
+    const secretStore = secrets({
+      [providers.chatProvider.secretRef]: "test-chat-key",
+      [providers.embedProvider.secretRef]: "test-embedding-key",
+    })
+    const settings = new ShippingRepository(db, "mock")
+    const saveBudget = (budget: number) => settings.saveSettings({
+      ...defaultShippingSettings,
+      sharedLlmBudget: { currency: "USD", monthlyBudget: budget },
+    })
+    await saveBudget(monthlyBudget)
+    return { ...providers, db, native, secretStore, saveBudget }
+  }
+
+  it("uses the selected model and key once per click and separates old mock evidence", async () => {
+    const fixture = await seed(10)
+    const { chatProvider, chatModel, embedProvider, embedModel, db, native, secretStore } = fixture
+    const simulated = await runLlmTestConnection({ db, secretStore, providerId: chatProvider.id, modelId: chatModel.id })
+    expect(simulated).toMatchObject({ ok: true, transport: MOCK_TRANSPORT_LABEL })
+
+    const wire = vi.fn(async (_url: Parameters<typeof fetch>[0], _init?: RequestInit) => Response.json({
+      id: "chat-fixture-id",
+      model: chatModel.modelName,
+      choices: [{ message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 8, completion_tokens: 1, total_tokens: 9 },
+    }))
+    const chatSelection = { db, secretStore, providerId: chatProvider.id, modelId: chatModel.id, fetch: wire }
+    const chat = await testConfiguredModel(chatSelection)
+    expect(chat).toMatchObject({ ok: true, transport: "configured_model_http", modelName: chatModel.modelName })
+    expect(chat.receiptId).not.toBe(simulated.ok ? simulated.receiptId : undefined)
+    expect(wire).toHaveBeenCalledTimes(1)
+    const [url, init] = wire.mock.calls[0]
+    expect(url).toBe(`${chatProvider.baseUrl}/chat/completions`)
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer test-chat-key")
+    expect(JSON.parse(String(init?.body))).toEqual({
+      model: chatModel.modelName,
+      messages: [{ role: "user", content: "shipping-hot-llm-registry-test" }],
+      max_tokens: 16,
+    })
+
+    wire.mockResolvedValueOnce(Response.json({
+      model: embedModel.modelName,
+      data: [{ index: 0, embedding: [0.25, -0.5] }],
+      usage: { prompt_tokens: 8, total_tokens: 8 },
+    }))
+    const embedding = await testConfiguredModel({ db, secretStore, providerId: embedProvider.id, modelId: embedModel.id, fetch: wire })
+    expect(embedding).toMatchObject({ ok: true, transport: "configured_model_http", modelName: embedModel.modelName })
+    expect(wire).toHaveBeenCalledTimes(2)
+    const [embedUrl, embedInit] = wire.mock.calls[1]
+    expect(embedUrl).toBe(`${embedProvider.baseUrl}/embeddings`)
+    expect(new Headers(embedInit?.headers).get("Authorization")).toBe("Bearer test-embedding-key")
+    expect(JSON.parse(String(embedInit?.body))).toEqual({ model: embedModel.modelName, input: "shipping-hot-llm-registry-test" })
+
+    const again = await testConfiguredModel(chatSelection)
+    expect(again).toMatchObject({ ok: true })
+    expect(again.receiptId).not.toBe(chat.receiptId)
+    expect(wire).toHaveBeenCalledTimes(3)
+
+    const receipt = native.prepare("SELECT capability, model, status, estimated_cost, actual_cost, attempts, response FROM paid_receipt WHERE id = ?")
+    expect(receipt.get(chat.receiptId)).toEqual({
+      capability: "llm_test_configured_chat",
+      model: chatModel.modelName,
+      status: "completed",
+      estimated_cost: 0.000001,
+      actual_cost: null,
+      attempts: 1,
+      response: JSON.stringify({ ok: true }),
+    })
+    expect(receipt.get(embedding.receiptId)).toEqual({
+      capability: "llm_test_configured_embedding",
+      model: embedModel.modelName,
+      status: "completed",
+      estimated_cost: 0.0000004,
+      actual_cost: null,
+      attempts: 1,
+      response: JSON.stringify({ ok: true }),
+    })
+  })
+
+  it("does not send with zero budget, a missing credential or a mismatched model", async () => {
+    const { db, native, secretStore, chatProvider, chatModel, embedModel, saveBudget } = await seed(0)
+    const wire = vi.fn(async () => Response.json({}))
+    const input = { db, secretStore, providerId: chatProvider.id, modelId: chatModel.id, fetch: wire }
+    await expect(testConfiguredModel(input)).resolves.toMatchObject({ ok: false, code: "paid_budget_zero" })
+    await saveBudget(10)
+    await expect(testConfiguredModel({ ...input, secretStore: secrets() })).resolves.toMatchObject({ ok: false, code: "paid_secret_missing" })
+    await expect(testConfiguredModel({ ...input, modelId: embedModel.id })).resolves.toMatchObject({ ok: false, code: "model_not_found" })
+    expect(wire).not.toHaveBeenCalled()
+    expect(native.prepare("SELECT COUNT(*) AS count FROM paid_receipt").get()).toEqual({ count: 0 })
+  })
+
+  it("accounts for valid usage on invalid content and never retries an uncertain HTTP failure", async () => {
+    const { db, native, secretStore, chatProvider, chatModel, embedProvider, embedModel } = await seed(10)
+    const wire = vi.fn(async () => Response.json({
+      id: "chat-fixture-id",
+      model: chatModel.modelName,
+      choices: [{ message: { role: "assistant", content: "  " }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 8, completion_tokens: 1, total_tokens: 9 },
+    }))
+    const input = { db, secretStore, providerId: chatProvider.id, modelId: chatModel.id, fetch: wire }
+    const blank = await testConfiguredModel(input)
+    expect(blank).toMatchObject({ ok: false, code: "llm_output_invalid" })
+    wire.mockResolvedValueOnce(Response.json({
+      model: embedModel.modelName,
+      data: [{ index: 0, embedding: [] }],
+      usage: { prompt_tokens: 8, total_tokens: 8 },
+    }))
+    const empty = await testConfiguredModel({ ...input, providerId: embedProvider.id, modelId: embedModel.id })
+    expect(empty).toMatchObject({ ok: false, code: "llm_output_invalid" })
+
+    wire.mockResolvedValueOnce(new Response("vendor response is private", { status: 429 }))
+    const limited = await testConfiguredModel(input)
+    expect(limited).toMatchObject({ ok: false, code: "llm_provider_rate_limited", outcomeUnknown: true })
+    expect(wire).toHaveBeenCalledTimes(3)
+    const receipt = native.prepare("SELECT status, estimated_cost, error, attempts FROM paid_receipt WHERE id = ?")
+    expect(receipt.get(blank.receiptId)).toMatchObject({ status: "failed", estimated_cost: 0.000001, attempts: 1 })
+    expect(receipt.get(empty.receiptId)).toMatchObject({ status: "failed", estimated_cost: 0.0000004, attempts: 1 })
+    expect(receipt.get(limited.receiptId)).toMatchObject({ status: "unknown", error: "paid_request_unknown", attempts: 1 })
   })
 })

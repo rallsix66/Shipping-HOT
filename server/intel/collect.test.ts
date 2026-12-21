@@ -7,7 +7,7 @@ import { initShippingTables } from "#/database/shipping"
 import { readDatabaseMetadata } from "#/database/runtime"
 import { RuntimeRepository } from "#/database/runtime-jobs"
 import { INTEL_BACKOFF_BASE_MS, INTEL_BACKOFF_MAX_MS, type IntelFetchDeps, collectIntelSource, computeBackoffMs } from "#/intel/collect"
-import { type IntelSourceSeed, intelSourceSeeds } from "#/intel/sources"
+import { type IntelSourceSeed, TIKTOK_POLICY_PAGE_SOURCE, intelSourceSeeds } from "#/intel/sources"
 import { BackgroundRuntime } from "#/runtime/background-runtime"
 import { INTEL_COLLECT_JOB_ID, createIntelCollectJob, recoverIntelRunsAtExclusiveStartup } from "#/runtime/intel-collect-job"
 import type { ArticleHttpResponse, ResolvedAddress } from "#/services/article-fetch-security"
@@ -94,6 +94,38 @@ describe("migrations 021/022/023 (intel)", () => {
 })
 
 describe("intel collect offline loop", () => {
+  it.each(["partial document", "scope revoked during transport"])("keeps incomplete or newly disallowed TikTok pages out of storage (%s)", async (scenario) => {
+    const seed: IntelSourceSeed = {
+      ...TIKTOK_POLICY_PAGE_SOURCE,
+      name: "TikTok fixture",
+      kind: "web_list",
+      tiktokPolicyPage: true,
+      persistence: "excerpt_only",
+      enabled: true,
+      allowedHosts: ["seller-vn.tiktok.com"],
+      allowedContentTypes: ["text/html"],
+      intervalMs: 3_600_000,
+    }
+    const { native, repository } = await setup([seed])
+    const partial = scenario === "partial document"
+    const net = offline({
+      [seed.url]: () => {
+        if (!partial) native.prepare("UPDATE intel_source SET persistence = 'disallowed' WHERE id = ?").run(seed.id)
+        return {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+          body: partial
+            ? "<section class=\"dated-block\" data-date=\"2026-06-15\">Summary: battery declarations.</section>"
+            : readFileSync("server/intel/__fixtures__/tiktok-shop-policy-page-v2.html", "utf8"),
+        }
+      },
+    })
+    expect(await collectIntelSource(repository, seed, net.deps, T0)).toMatchObject({ status: "failed", errorCode: partial ? "policy_page_incomplete" : "store_failed", itemsCommitted: 0 })
+    expect(await repository.listItems(seed.id)).toEqual([])
+    expect(net.calls).toEqual([seed.url])
+    native.close()
+  })
+
   it("parses the real TMD archive and a repeated fetch adds no duplicate rows", async () => {
     const { native, repository } = await setup()
     const net = offline({ [TMD.url]: () => xml(TMD_XML) })

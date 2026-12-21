@@ -15,10 +15,8 @@ import { activeOfficialWeatherAlertSourceIds, createOfficialWeatherAlertProvider
 import type { WeatherAlertProvider } from "#/providers/weather-alerts"
 import { PortDirectoryRepository } from "#/database/port-directory"
 import type { RuntimeJob } from "#/runtime/background-runtime"
-import { TRANSLATION_PROVIDER_TIMEOUT_MS, createTranslationSyncJob } from "#/runtime/translation-sync-job"
+import { createTranslationSyncJob } from "#/runtime/translation-sync-job"
 import type { SecretStore, TranslationProvider } from "#/providers/contracts"
-import { createDeepSeekTranslationProvider } from "#/providers/translation/deepseek-provider"
-import { TRANSLATION_PROVIDER_ID } from "#/services/translation-settings"
 import { FileSecretStore } from "#/secrets/file-secret-store"
 import { type IntelCollectJobOptions, createIntelCollectJob } from "#/runtime/intel-collect-job"
 
@@ -170,14 +168,10 @@ function weatherAlertJobs(options: RuntimeRegistryOptions): RuntimeJob[] {
 
 function translationJobs(options: RuntimeRegistryOptions): RuntimeJob[] {
   const secretStore = options.translationSecretStore ?? new FileSecretStore()
-  const provider = options.translationProvider ?? createDeepSeekTranslationProvider({
-    apiKeyResolver: () => secretStore.get(TRANSLATION_PROVIDER_ID),
-    timeoutMs: TRANSLATION_PROVIDER_TIMEOUT_MS,
-  })
   return [createTranslationSyncJob({
     database: options.database,
     dataMode: options.dataMode,
-    provider,
+    provider: options.translationProvider,
     secretStore,
     intervalMs: 60_000,
     enabled: true,

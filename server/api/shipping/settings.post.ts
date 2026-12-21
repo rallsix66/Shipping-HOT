@@ -2,6 +2,7 @@ import type { Port, SharedLlmBudgetSettings, ShippingSettings, TranslationSettin
 import { updateShippingSettings } from "#/shipping-store"
 import { clearBlockedTranslationCircuitBestEffort } from "#/services/translation-recovery"
 import { SharedLlmBudgetSettingsError } from "#/services/shared-llm-budget-settings"
+import { isSupportedLlmCurrency } from "#/intel/llm/shared-budget"
 
 const congestionLevels: Port["congestionLevel"][] = ["low", "medium", "high", "critical"]
 type SettingsPatch = Partial<Omit<ShippingSettings, "eventThresholds" | "translation" | "sharedLlmBudget">> & {
@@ -47,6 +48,7 @@ export default defineEventHandler(async (event) => {
     if (translation.model !== undefined && translation.model !== "deepseek-v4-flash") throw createError({ statusCode: 400, message: "translation.model is invalid" })
     if (translation.targetLanguage !== undefined && (typeof translation.targetLanguage !== "string" || !translation.targetLanguage.trim())) throw createError({ statusCode: 400, message: "translation.targetLanguage is invalid" })
     if (translation.monthlyBudget !== undefined && (typeof translation.monthlyBudget !== "number" || !Number.isFinite(translation.monthlyBudget) || translation.monthlyBudget < 0)) throw createError({ statusCode: 400, message: "translation.monthlyBudget is invalid" })
+    if (translation.budgetCurrency !== undefined && (translation.monthlyBudget === undefined || !isSupportedLlmCurrency(translation.budgetCurrency))) throw createError({ statusCode: 400, message: "translation.budgetCurrency requires a monthly budget and supported currency" })
     next.translation = translation
   }
   if (body.sharedLlmBudget !== undefined) {

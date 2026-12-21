@@ -135,6 +135,20 @@ describe("migrations 024/025 (paid_receipt)", () => {
 })
 
 describe("paid receipts (fake caller, offline)", () => {
+  it("keeps the translation sub-limit across a provider switch without changing the shared pool", async () => {
+    const { db, native } = await setup()
+    const mock = fakeCaller()
+    const ctx = context(db, {
+      secretStore: secrets({ "fixture-a": "a", "fixture-b": "b" }),
+      monthlyBudget: 0.015,
+      monthlyBudgetScope: "capability",
+      sharedBudget: { monthlyBudget: 1, currency: "USD" },
+    })
+    await paidRequest(ctx, request("translated-with-a", { capability: "translation", providerId: "fixture-a" }), mock.call)
+    await expect(paidRequest(ctx, request("would-exceed-using-b", { capability: "translation", providerId: "fixture-b" }), mock.call)).rejects.toMatchObject({ code: "paid_budget_exhausted" })
+    expect(mock.state.hits).toBe(1)
+    expect(row(native, "would-exceed-using-b")).toBeUndefined()
+  })
   it("refuses an explicit cancellation before claiming, including after an awaited secret read", async () => {
     const { db, native } = await setup()
     const controller = new AbortController()

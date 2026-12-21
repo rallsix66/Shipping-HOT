@@ -30,10 +30,14 @@ function hashText(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex")
 }
 
+export function datedParagraphHash(date: string, text: string): string {
+  return hashText(`${date}\n${normalizeText(text)}`)
+}
+
 function pushDated(out: DatedParagraph[], date: string, text: string) {
   const normalized = normalizeText(text)
   if (!normalized) return
-  out.push({ date, text: normalized, hash: hashText(`${date}\n${normalized}`) })
+  out.push({ date, text: normalized, hash: datedParagraphHash(date, normalized) })
 }
 
 /** Prefer explicit dated-block sections (attribute order independent); fall back to plain blocks. */
@@ -122,7 +126,7 @@ export function diffDatedParagraphs(prev: DatedParagraph[], next: DatedParagraph
   return { added, modified, removed, unchanged }
 }
 
-export function pageContentFingerprint(paragraphs: DatedParagraph[]): string {
+export function pageContentFingerprint(paragraphs: readonly Pick<DatedParagraph, "date" | "hash">[]): string {
   const payload = paragraphs.map(p => `${p.date}:${p.hash}`).join("|")
   return hashText(payload || "empty")
 }

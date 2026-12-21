@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { randomUUID } from "node:crypto"
 import type { Database } from "db0"
-import { type PolicyChangeLogEntry, type PolicyDeclaredStatus, type PolicyDetail, type PolicyFields, type PolicyFilter, type PolicyInput, type PolicyRecordView, type PolicyTimezone, type PolicyVersionView, httpsUrl, policyDisplay, policyLocalDate, policyTimezones, validatePolicyInput } from "@shared/policy"
+import { type PolicyAiExplanation, type PolicyChangeLogEntry, type PolicyDeclaredStatus, type PolicyDetail, type PolicyFields, type PolicyFilter, type PolicyInput, type PolicyRecordView, type PolicyTimezone, type PolicyVersionView, httpsUrl, policyDisplay, policyLocalDate, policyTimezones, validatePolicyInput } from "@shared/policy"
 
 interface RecordRow {
   id: string
@@ -210,7 +210,7 @@ export class PolicyRepository {
   }
 
   /** Appends a version (never updates an old version's content; only links superseded_by_version_id). */
-  private async appendVersion(policyId: string, previousVersionId: string | null, f: PolicyFields, changeSummary: string, actor: string, now: string, action: string): Promise<string> {
+  private async appendVersion(policyId: string, previousVersionId: string | null, f: PolicyFields & { aiExplanation?: PolicyAiExplanation }, changeSummary: string, actor: string, now: string, action: string): Promise<string> {
     const number = (await this.versionNumber(previousVersionId)) + 1
     const versionId = `${policyId}:v${number}`
     await this.db.prepare(`INSERT INTO policy_version (id, policy_id, version_number, title, body_excerpt, effective_at, status, change_summary, source_url, created_at, superseded_by_version_id, snapshot_json, entered_by)
@@ -228,7 +228,7 @@ export class PolicyRepository {
    *   date (in the new record's zone) and takes effect only from then (immediately if already reached).
    * All checks run before any write; on failure nothing changes.
    */
-  async create(input: PolicyInput & { supersedesPolicyId?: unknown, relation?: unknown, changeSummary?: unknown, entryMethod?: unknown }, now: Date): Promise<PolicyRecordView> {
+  async create(input: PolicyInput & { supersedesPolicyId?: unknown, relation?: unknown, changeSummary?: unknown, entryMethod?: unknown }, now: Date, aiExplanation?: PolicyAiExplanation): Promise<PolicyRecordView> {
     const result = validatePolicyInput(input, now)
     if (!result.ok) throw new PolicyError(result.error, 422)
     const f = result.fields
@@ -259,7 +259,7 @@ export class PolicyRepository {
     const id = `policy:${randomUUID()}`
     return await this.tx(async () => {
       const summary = typeof input.changeSummary === "string" && input.changeSummary.trim() ? input.changeSummary.trim().slice(0, 1000) : "人工录入新建"
-      const versionId = await this.appendVersion(id, null, f, summary, f.enteredBy, at, "create")
+      const versionId = await this.appendVersion(id, null, { ...f, aiExplanation }, summary, f.enteredBy, at, "create")
       await this.writeRecord(id, f, versionId, at, true, entryMethod)
       if (old && relation) {
         const switchAt = f.effectiveAt ?? policyLocalDate(now, f.applicableTimezone!)
@@ -274,7 +274,7 @@ export class PolicyRepository {
   }
 
   /** New version with the complete new state. Frozen records cannot be revised. */
-  async revise(id: string, input: PolicyInput & { changeSummary?: unknown }, now: Date): Promise<PolicyRecordView> {
+  async revise(id: string, input: PolicyInput & { changeSummary?: unknown }, now: Date, aiExplanation?: PolicyAiExplanation): Promise<PolicyRecordView> {
     const row = await this.row(id)
     if (!row) throw new PolicyError("policy_not_found", 404)
     const blocked = frozen(row)
@@ -298,7 +298,7 @@ export class PolicyRepository {
     }
     const at = now.toISOString()
     return await this.tx(async () => {
-      const versionId = await this.appendVersion(id, row.current_version_id, f, changeSummary, f.enteredBy, at, "revise")
+      const versionId = await this.appendVersion(id, row.current_version_id, { ...f, aiExplanation }, changeSummary, f.enteredBy, at, "revise")
       await this.writeRecord(id, f, versionId, at, false)
       if (target && target.superseded_by_policy_id === id) {
         const nextSwitch = f.effectiveAt ?? policyLocalDate(now, f.applicableTimezone!)
@@ -390,7 +390,7 @@ export class PolicyRepository {
       createdAt: v.created_at,
       supersededByVersionId: v.superseded_by_version_id,
       enteredBy: v.entered_by,
-      snapshot: v.snapshot_json ? JSON.parse(v.snapshot_json) as PolicyFields : null,
+      snapshot: v.snapshot_json ? JSON.parse(v.snapshot_json) as PolicyVersionView["snapshot"] : null,
     }))
     const changeLog = (await this.db.prepare("SELECT * FROM policy_change_log WHERE policy_id = ? ORDER BY created_at, rowid").all(id) as { id: string, version_id: string | null, action: string, actor: string, summary: string, created_at: string }[]).map((c): PolicyChangeLogEntry => ({ id: c.id, versionId: c.version_id, action: c.action, actor: c.actor, summary: c.summary, createdAt: c.created_at }))
     return { record: await this.view(row, now), versions, changeLog }

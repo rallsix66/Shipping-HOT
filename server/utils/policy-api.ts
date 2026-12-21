@@ -1,6 +1,13 @@
 import type { H3Event } from "h3"
 import type { PolicyFilter } from "@shared/policy"
 import { PolicyError } from "#/database/policy"
+import { PolicyAutoService } from "#/intel/policy-auto"
+import { getPolicyRepository } from "#/shipping-store"
+
+export async function getPolicyReviewService(): Promise<PolicyAutoService> {
+  const policies = await getPolicyRepository()
+  return new PolicyAutoService(useDatabase(), policies)
+}
 
 export function policyFilterFromQuery(event: H3Event): PolicyFilter {
   const q = getQuery(event)

@@ -6,13 +6,16 @@ import { canonicalLanguage } from "#/services/translation-service"
 import type { ProviderCircuitBlockCode } from "#/database/runtime-jobs"
 import type { SecretSource, SecretStore } from "#/providers/contracts"
 import { decidePaidBudget, paidBudgetWindow } from "#/services/paid-budget"
+import { BudgetAggregateError, aggregatePaidMonthSpend } from "#/intel/llm/budget-aggregate"
+import { resolveStepBinding } from "#/intel/llm/registry"
+import { readSharedLlmBudgetSettings, readSharedLlmBudgetStatus } from "#/services/shared-llm-budget-settings"
 
 export const TRANSLATION_CAPABILITY = "translation"
 export const TRANSLATION_PROVIDER_ID = "deepseek"
 export const TRANSLATION_MODEL = "deepseek-v4-flash"
 export const TRANSLATION_CURRENCY = "USD"
 
-export type TranslationGateCode = "translation_disabled" | "translation_provider_not_allowed" | "translation_model_not_allowed" | "translation_budget_zero" | "translation_budget_exhausted" | "translation_secret_missing"
+export type TranslationGateCode = "translation_disabled" | "translation_provider_not_allowed" | "translation_model_not_allowed" | "translation_budget_zero" | "translation_budget_exhausted" | "translation_budget_currency_mismatch" | "translation_secret_missing"
 
 export class TranslationGateError extends Error {
   readonly code: TranslationGateCode
@@ -74,6 +77,7 @@ export function normalizeTranslationSettings(value?: Partial<TranslationSettings
     monthlyBudget: typeof candidate.monthlyBudget === "number" && Number.isFinite(candidate.monthlyBudget) && candidate.monthlyBudget >= 0
       ? candidate.monthlyBudget
       : defaultTranslationSettings.monthlyBudget,
+    ...(candidate.budgetCurrency !== undefined && { budgetCurrency: candidate.budgetCurrency }),
   }
 }
 
@@ -118,6 +122,9 @@ export async function assertTranslationReady(settingsValue: TranslationSettings 
   if (raw?.providerId !== undefined && raw.providerId !== TRANSLATION_PROVIDER_ID) throw new TranslationGateError("translation_provider_not_allowed")
   if (raw?.model !== undefined && raw.model !== TRANSLATION_MODEL) throw new TranslationGateError("translation_model_not_allowed")
   const settings = normalizeTranslationSettings(settingsValue)
+  if (settings.budgetCurrency !== undefined && settings.budgetCurrency !== TRANSLATION_CURRENCY) {
+    throw new TranslationGateError("translation_budget_currency_mismatch")
+  }
   const budget = decidePaidBudget(settings.monthlyBudget, monthSpend)
   if (budget === "budget_zero" || budget === "budget_unconfigured") throw new TranslationGateError("translation_budget_zero")
   if (budget === "budget_exhausted") throw new TranslationGateError("translation_budget_exhausted")
@@ -183,5 +190,95 @@ export async function readTranslationStatus(database: Database, settingsValue: S
     state,
     gateCode,
     providerBlockCode,
+  }
+}
+
+/** Operator status for automatic translation. The legacy diagnostic has its own fixed status contract. */
+export async function readBoundTranslationStatus(database: Database, settingsValue: ShippingSettings | undefined, secretStore: SecretStore, now = new Date()) {
+  const settings = normalizeTranslationSettings(settingsValue?.translation)
+  const currency = settings.budgetCurrency ?? TRANSLATION_CURRENCY
+  const sharedBudgetCurrency = readSharedLlmBudgetSettings(settingsValue?.sharedLlmBudget).currency
+  const binding = await resolveStepBinding(database, "translation")
+  const window = translationBudgetWindow(now)
+  const runtimeRepository = new RuntimeRepository(database)
+  const usageScope = binding.ok ? { providerId: binding.provider.secretRef, capability: TRANSLATION_CAPABILITY } : undefined
+  const [cache, usage, circuit, latestError, configured, secretSource] = await Promise.all([
+    new TranslationRepository(database).getStatistics(binding.ok ? binding.provider.id : undefined),
+    usageScope && runtimeRepository.aggregateProviderUsage({ ...usageScope, windowStartFrom: window.from, windowStartTo: window.to }),
+    usageScope && runtimeRepository.getProviderRuntime(usageScope.providerId, TRANSLATION_CAPABILITY),
+    usageScope && runtimeRepository.findLatestProviderUsage({ ...usageScope, errorsOnly: true }),
+    usageScope ? secretStore.has(usageScope.providerId) : false,
+    usageScope ? secretStore.source(usageScope.providerId) : "missing" as const,
+  ])
+  const providerBlockCode = isProviderCircuitBlocked(circuit) ? circuit?.errorCode : undefined
+  let state: TranslationStatus["state"] | "binding_unavailable" | "budget_unavailable" = "ready"
+  let gateCode: string | undefined
+  let estimatedMonthSpend: number | null = null
+  if (binding.ok && binding.model.currency === currency) {
+    try {
+      estimatedMonthSpend = (await aggregatePaidMonthSpend(database, { currency, capabilities: [TRANSLATION_CAPABILITY] }, now)).total
+    } catch (error) {
+      if (!(error instanceof BudgetAggregateError)) throw error
+      gateCode = `paid_${error.code}`
+    }
+  }
+  if (!settings.enabled) {
+    state = "disabled"
+    gateCode = "translation_disabled"
+  } else if (!binding.ok) {
+    state = "binding_unavailable"
+    gateCode = `translation_${binding.code}`
+  } else if (settings.monthlyBudget === 0) {
+    state = "budget_zero"
+    gateCode = "translation_budget_zero"
+  } else if (!configured) {
+    state = "secret_missing"
+    gateCode = "paid_secret_missing"
+  } else if (binding.model.currency !== currency) {
+    state = "budget_unavailable"
+    gateCode = "paid_budget_currency_mismatch"
+  } else if (gateCode) {
+    state = "budget_unavailable"
+  } else {
+    const pool = await readSharedLlmBudgetStatus(database, settingsValue, now)
+    if (pool.state === "budget_zero" || pool.state === "budget_exhausted") {
+      state = pool.state
+      gateCode = `paid_${pool.state}`
+    } else if (pool.state !== "ready" || pool.currency !== currency) {
+      state = "budget_unavailable"
+      gateCode = pool.gateCode ? `paid_${pool.gateCode}` : "paid_budget_currency_mismatch"
+    } else if (estimatedMonthSpend !== null && decidePaidBudget(settings.monthlyBudget, estimatedMonthSpend) === "budget_exhausted") {
+      state = "budget_exhausted"
+      gateCode = "translation_budget_exhausted"
+    } else if (providerBlockCode) {
+      state = "provider_blocked"
+    }
+  }
+  return {
+    enabled: settings.enabled,
+    providerId: binding.ok ? binding.provider.id : null,
+    model: binding.ok ? binding.model.modelName : null,
+    targetLanguage: settings.targetLanguage,
+    configured,
+    secretSource,
+    monthlyBudget: settings.monthlyBudget,
+    estimatedMonthSpend,
+    currency,
+    sharedBudgetCurrency,
+    cache,
+    usage: {
+      requestCount: usage?.requestCount ?? 0,
+      successCount: usage?.successCount ?? 0,
+      failureCount: usage?.failureCount ?? 0,
+      cacheHitCount: usage?.cacheHitCount ?? 0,
+      estimatedCost: !usage || usage.currency === currency ? usage?.estimatedCost ?? 0 : null,
+      currency,
+    },
+    lastCallAt: usage?.lastCalledAt,
+    lastErrorCode: latestError?.errorCode,
+    state,
+    gateCode,
+    providerBlockCode,
+    bindingReason: binding.ok ? undefined : binding.code,
   }
 }

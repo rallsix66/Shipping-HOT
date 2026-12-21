@@ -3,12 +3,12 @@ import { annualEventScope, annualMonthDays, annualSourceLabel, annualSourcePubli
 import { getAnnualCalendar } from "./annual-calendar"
 
 describe("annual reference calendar", () => {
-  it("serves five isolated datasets without network and returns detached copies", () => {
+  it("serves six isolated datasets without network and returns detached copies", () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network forbidden"))
     try {
       const data = getAnnualCalendar(2026)
-      expect(data.datasets.map(d => d.events.length)).toEqual([25, 23, 15, 21, 16])
-      expect(data.datasets.flatMap(d => d.events)).toHaveLength(100)
+      expect(data.datasets.map(d => d.events.length)).toEqual([25, 23, 15, 21, 16, 39])
+      expect(data.datasets.flatMap(d => d.events)).toHaveLength(139)
       expect(fetch).not.toHaveBeenCalled()
       data.datasets[0].events.length = 0
       expect(getAnnualCalendar(2026).datasets[0].events).toHaveLength(25)
@@ -60,7 +60,7 @@ describe("annual reference calendar", () => {
   it("exposes 2026 and 2027 as selectable years with formal datasets and lightweight country-year statuses", () => {
     const asked2026 = getAnnualCalendar(2026)
     expect(asked2026.availableYears).toEqual([2026, 2027])
-    expect(asked2026.datasets).toHaveLength(5)
+    expect(asked2026.datasets).toHaveLength(6)
     expect(asked2026.statuses.every(status => status.status === "available")).toBe(true)
 
     const asked2027 = getAnnualCalendar(2027)
@@ -72,8 +72,75 @@ describe("annual reference calendar", () => {
       ["MY", "published_not_imported"],
       ["PH", "not_published"],
       ["VN", "proposal_not_effective"],
+      ["CN", "published_not_imported"],
     ]))
     expect(asked2027.statuses.every(status => status.detailZh.length > 0)).toBe(true)
+  })
+
+  it("serves all seven holiday periods and the six expressly listed Chinese makeup workdays", () => {
+    const data = getAnnualCalendar(2026).datasets.find(dataset => dataset.countryCode === "CN")!
+    const holidays = data.events.filter(event => event.type === "public_holiday_arrangement")
+    const workdays = data.events.filter(event => event.type === "makeup_workday")
+    expect(holidays.map(event => event.date)).toEqual([
+      "2026-01-01",
+      "2026-01-02",
+      "2026-01-03",
+      "2026-02-15",
+      "2026-02-16",
+      "2026-02-17",
+      "2026-02-18",
+      "2026-02-19",
+      "2026-02-20",
+      "2026-02-21",
+      "2026-02-22",
+      "2026-02-23",
+      "2026-04-04",
+      "2026-04-05",
+      "2026-04-06",
+      "2026-05-01",
+      "2026-05-02",
+      "2026-05-03",
+      "2026-05-04",
+      "2026-05-05",
+      "2026-06-19",
+      "2026-06-20",
+      "2026-06-21",
+      "2026-09-25",
+      "2026-09-26",
+      "2026-09-27",
+      "2026-10-01",
+      "2026-10-02",
+      "2026-10-03",
+      "2026-10-04",
+      "2026-10-05",
+      "2026-10-06",
+      "2026-10-07",
+    ])
+    expect(new Set(holidays.map(event => event.nameZh)).size).toBe(7)
+    expect(workdays.map(event => event.date)).toEqual([
+      "2026-01-04",
+      "2026-02-14",
+      "2026-02-28",
+      "2026-05-09",
+      "2026-09-20",
+      "2026-10-10",
+    ])
+    expect(data.events.find(event => event.date === "2026-01-03")).toMatchObject({
+      nameZh: "元旦放假",
+      type: "public_holiday_arrangement",
+    })
+    expect(data.events.find(event => event.date === "2026-01-04")).toMatchObject({
+      nameZh: "元旦调休上班",
+      type: "makeup_workday",
+    })
+    expect(annualTypes.makeup_workday.work).toBe(true)
+    expect(data.sourceDocuments).toMatchObject([{
+      officialInstitutions: ["国务院办公厅"],
+      documentNumbers: ["国办发明电〔2025〕7号"],
+      url: "https://www.gov.cn/gongbao/2025/issue_12406/material/gwygb202532.pdf",
+      publishedAt: "2025-11-04",
+    }])
+    expect(data.warning).toContain("港口、海关作业以各自公告为准")
   })
 
   it("constructs Monday-first grids without timezone offsets including leap years", () => {

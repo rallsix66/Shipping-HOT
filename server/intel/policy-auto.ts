@@ -9,15 +9,21 @@
 import { createHash, randomUUID } from "node:crypto"
 import type { Database } from "db0"
 import type {
+  PolicyAiExplanation,
   PolicyCategory,
   PolicyCountry,
   PolicyDeclaredStatus,
   PolicyInput,
+  PolicyPendingItem,
+  PolicyPendingResolveInput,
+  PolicyPendingResolveResult,
   PolicyPlatform,
   PolicyRecordView,
   PolicySourceType,
+  PolicyTimezone,
 } from "@shared/policy"
-import { policyCountries, policyDefaultTimezone } from "@shared/policy"
+import { httpsUrl, policyCountries, policyDefaultTimezone, policyTimezones } from "@shared/policy"
+import { shippingChainStageLabels } from "@shared/shipping-chain-stages"
 import type { IntelAnalysisRepository } from "#/database/intel-analysis"
 import type { IntelContentScope, IntelRepository } from "#/database/intel"
 import type { PolicyRepository } from "#/database/policy"
@@ -25,7 +31,8 @@ import { PolicyError } from "#/database/policy"
 import { selectConsistentAnalysisRun } from "#/intel/label-service"
 import { readIntelMaterial } from "#/intel/material-read"
 import { type DatedParagraph, pageContentFingerprint } from "#/intel/policy-page-diff"
-import { parseExtractOutput } from "#/intel/llm/analyze-pipeline"
+import { type PageParagraphIdentity, capturePolicyPageEvidence, narrowPolicyPageEvidence } from "#/intel/policy-page-evidence"
+import { groundPolicyExplanation, parseExtractOutput } from "#/intel/llm/analyze-pipeline"
 
 export type PolicyAutoEventType = "customs_rule" | "trade_policy" | "platform_rule"
 
@@ -48,6 +55,7 @@ export interface PolicyAutoCandidate {
   scopeText?: string | null
   stage?: string | null
   basisText: string
+  aiExplanation?: PolicyAiExplanation
   applicableTimezone?: string | null
   /** Optional TikTok whole-page dated-paragraph fingerprint for idempotent platform updates. */
   pageParagraphs?: DatedParagraph[]
@@ -90,7 +98,9 @@ export interface PolicyAutoFromIntelInput {
   isFixture?: boolean
 }
 
-type MaterialRepo = Pick<IntelRepository, "getItem" | "getSource" | "getVersion" | "readVersionBlocks" | "getManualVersionAction">
+type MaterialRepo = Pick<IntelRepository, "getItem" | "getSource" | "getVersion" | "readVersionBlocks" | "getManualVersionAction"> & {
+  readPolicyPageEvidence?: (itemId: string, versionId: string, contentHash: string) => Promise<PageParagraphIdentity[] | undefined>
+}
 type AnalysisRepo = Pick<IntelAnalysisRepository, "listForVersion">
 
 const EVENT_CATEGORY: Record<PolicyAutoEventType, PolicyCategory> = {
@@ -195,6 +205,10 @@ export function sanitizeCandidateForPersist(candidate: PolicyAutoCandidate): Pol
     if (next.bodyExcerpt && next.bodyExcerpt.length > 280) {
       next.bodyExcerpt = clipExcerpt(next.bodyExcerpt, 280)
     }
+  }
+
+  if (next.aiExplanation) {
+    next.aiExplanation = groundPolicyExplanation(next.aiExplanation, next.title, next.fullText ?? next.bodyExcerpt ?? null)
   }
 
   next.pageParagraphs = sanitizePageParagraphsForPersist(
@@ -330,7 +344,7 @@ export class PolicyAutoService {
     return await this.enqueueWrite(() => this.applyUnlocked(candidateIn, now))
   }
 
-  private async applyUnlocked(candidateIn: PolicyAutoCandidate, now: Date): Promise<PolicyAutoResult> {
+  private async applyUnlocked(candidateIn: PolicyAutoCandidate, now: Date, exactPageEvidence?: PageParagraphIdentity[]): Promise<PolicyAutoResult> {
     invokeCount += 1
     // Sanitize before any branch that may persist (pending / audit / policy).
     const candidate = sanitizeCandidateForPersist(candidateIn)
@@ -350,9 +364,15 @@ export class PolicyAutoService {
 
     const publisher = trimOrNull(candidate.publisher)!
     const documentNumber = trimOrNull(candidate.documentNumber)!
-    const pageFp = candidate.pageParagraphs?.length
-      ? pageContentFingerprint(candidate.pageParagraphs)
-      : null
+    let pageEvidence: PageParagraphIdentity[] | undefined
+    if (candidate.eventType === "platform_rule" && candidate.platform === "tiktok_shop"
+      && candidate.sourceType === "platform" && candidate.contentScope === "excerpt") {
+      pageEvidence = exactPageEvidence
+        ? narrowPolicyPageEvidence(exactPageEvidence, candidate.bodyExcerpt)
+        : capturePolicyPageEvidence(candidateIn.pageParagraphs, candidate.bodyExcerpt)
+    }
+    const datedParagraphs = pageEvidence ?? candidate.pageParagraphs
+    const pageFp = datedParagraphs?.length ? pageContentFingerprint(datedParagraphs) : null
     const input = this.toPolicyInput(candidate)
     const prospective = buildProspective(candidate, pageFp)
     const candidateFp = fingerprintFields(prospective)
@@ -410,6 +430,7 @@ export class PolicyAutoService {
               changeSummary: `auto update from intel (${candidate.eventType}); source=${candidate.sourceType}`,
             },
             now,
+            candidate.aiExplanation,
           )
           await this.writeAudit({
             outcome: "updated",
@@ -417,7 +438,7 @@ export class PolicyAutoService {
             now,
             policyId: updated.id,
             versionId: updated.currentVersionId,
-            detail: { pageFingerprint: pageFp, candidateFp },
+            detail: { pageFingerprint: pageFp, candidateFp, pageEvidence },
           })
           return {
             outcome: "updated" as const,
@@ -430,6 +451,7 @@ export class PolicyAutoService {
         const created = await this.policies.create(
           { ...input, entryMethod: "auto", changeSummary: `auto create from intel (${candidate.eventType})` },
           now,
+          candidate.aiExplanation,
         )
         await this.writeAudit({
           outcome: "created",
@@ -437,7 +459,7 @@ export class PolicyAutoService {
           now,
           policyId: created.id,
           versionId: created.currentVersionId,
-          detail: { pageFingerprint: pageFp, candidateFp },
+          detail: { pageFingerprint: pageFp, candidateFp, pageEvidence },
         })
         return {
           outcome: "created" as const,
@@ -509,13 +531,13 @@ export class PolicyAutoService {
     }
     // Stay on the unlocked path: apply() would re-enter the write mutex and deadlock.
     invokeCount -= 1
-    return await this.applyUnlocked(built.candidate, now)
+    return await this.applyUnlocked(built.candidate, now, built.pageEvidence)
   }
 
   async buildCandidateFromExactIntel(
     deps: { intelRepo: MaterialRepo, analysisRepo: AnalysisRepo },
     input: PolicyAutoFromIntelInput,
-  ): Promise<{ ok: true, candidate: PolicyAutoCandidate } | { ok: false, reason: string }> {
+  ): Promise<{ ok: true, candidate: PolicyAutoCandidate, pageEvidence?: PageParagraphIdentity[] } | { ok: false, reason: string }> {
     if (![input.itemId, input.versionId, input.contentHash].every(v => typeof v === "string" && v.length > 0)) {
       return { ok: false, reason: "invalid_exact_identity" }
     }
@@ -660,6 +682,8 @@ export class PolicyAutoService {
       bodyExcerpt,
       fullText,
       platform,
+      stage: [...new Set(extract.chainStages)].map(mark => shippingChainStageLabels.get(mark) ?? mark).join("、") || null,
+      aiExplanation: extract.policyExplanation,
       basisText: `auto from intel extract run=${selection.runId}; item=${input.itemId}; version=${input.versionId}`,
       analysisIds,
       modelId: extractMeta?.modelId ?? null,
@@ -673,7 +697,11 @@ export class PolicyAutoService {
       enteredBy: input.enteredBy || "policy-auto",
     })
 
-    return { ok: true, candidate }
+    const pageEvidence = eventType === "platform_rule" && platform === "tiktok_shop"
+      && sourceType === "platform" && scope === "excerpt"
+      ? await deps.intelRepo.readPolicyPageEvidence?.(input.itemId, input.versionId, input.contentHash)
+      : undefined
+    return { ok: true, candidate, pageEvidence }
   }
 
   async listPending(status: "pending" | "resolved" | "dismissed" | "all" = "pending"): Promise<Array<{
@@ -698,6 +726,96 @@ export class PolicyAutoService {
       status: String(r.status),
       createdAt: String(r.created_at),
       candidate: JSON.parse(String(r.candidate_json)) as PolicyAutoCandidate,
+    }))
+  }
+
+  async listPendingForReview(): Promise<PolicyPendingItem[]> {
+    return (await this.listPending()).map(({ id, candidate, reason, createdAt }) => ({
+      id,
+      title: candidate.title,
+      publisher: candidate.publisher,
+      sourceUrl: httpsUrl(candidate.sourceUrl),
+      sourceType: candidate.sourceType,
+      reason,
+      createdAt,
+      countryCode: candidate.countryCode,
+      category: EVENT_CATEGORY[candidate.eventType],
+      documentNumber: candidate.documentNumber,
+      status: candidate.status,
+      platform: candidate.platform ?? null,
+      effectiveAt: candidate.effectiveAt ?? null,
+      applicableTimezone: candidate.applicableTimezone && Object.hasOwn(policyTimezones, candidate.applicableTimezone)
+        ? candidate.applicableTimezone as PolicyTimezone
+        : null,
+      isFixture: candidate.isFixture ?? true,
+    }))
+  }
+
+  async resolvePending(id: string, review: PolicyPendingResolveInput, now: Date): Promise<PolicyPendingResolveResult> {
+    const { action } = review
+    if (action !== "new" && action !== "revise" && action !== "ignore") throw new PolicyError("invalid_pending_action", 422)
+    const enteredBy = typeof review.enteredBy === "string" ? review.enteredBy.trim().slice(0, 100) : ""
+    if (!enteredBy) throw new PolicyError("entered_by_required", 422)
+
+    return await this.enqueueWrite(() => this.policies.runInTransaction(async () => {
+      const row = await this.db.prepare(
+        "SELECT status, candidate_json, resolved_policy_id FROM policy_auto_pending WHERE id = ?",
+      ).get(id) as { status: string, candidate_json: string, resolved_policy_id: string | null } | undefined
+      if (!row) throw new PolicyError("policy_pending_not_found", 404)
+      if (row.status === "resolved" || row.status === "dismissed") {
+        return { status: row.status, policyId: row.resolved_policy_id, alreadyHandled: true }
+      }
+      if (row.status !== "pending") throw new PolicyError("policy_pending_not_open", 409)
+
+      const candidate = sanitizeCandidateForPersist(JSON.parse(row.candidate_json) as PolicyAutoCandidate)
+      let record: PolicyRecordView | undefined
+      if (action !== "ignore") {
+        const input = {
+          ...this.toPolicyInput(candidate),
+          entryMethod: "manual",
+          enteredBy,
+          publisher: review.publisher === undefined ? candidate.publisher : review.publisher,
+          documentNumber: review.documentNumber === undefined ? candidate.documentNumber : review.documentNumber,
+          status: review.status === undefined ? candidate.status : review.status,
+          platform: review.platform === undefined ? candidate.platform : review.platform,
+          effectiveAt: review.effectiveAt === undefined ? candidate.effectiveAt : review.effectiveAt,
+          applicableTimezone: review.applicableTimezone === undefined ? candidate.applicableTimezone : review.applicableTimezone,
+        }
+        if (action === "new") {
+          record = await this.policies.create({ ...input, changeSummary: "人工确认待办公告，保存为新政策" }, now, candidate.aiExplanation)
+        } else {
+          if (typeof review.policyId !== "string" || !review.policyId.trim()) throw new PolicyError("policy_target_required", 422)
+          const target = (await this.policies.detail(review.policyId, now))?.record
+          if (!target) throw new PolicyError("policy_not_found", 404)
+          if (review.expectedVersionId !== target.currentVersionId) throw new PolicyError("policy_version_changed", 409)
+          if (target.countryCode !== candidate.countryCode || (target.platform && input.platform && target.platform !== input.platform)) {
+            throw new PolicyError("policy_target_mismatch", 422)
+          }
+          record = await this.policies.revise(target.id, {
+            ...input,
+            publisher: typeof input.publisher === "string" && input.publisher.trim() ? input.publisher : target.publisher,
+            documentNumber: typeof input.documentNumber === "string" && input.documentNumber.trim() ? input.documentNumber : target.documentNumber,
+            changeSummary: "人工确认待办公告，追加修订版本",
+          }, now, candidate.aiExplanation)
+        }
+      }
+
+      const status = action === "ignore" ? "dismissed" : "resolved"
+      const policyId = record?.id ?? null
+      await this.db.prepare(
+        "UPDATE policy_auto_pending SET status = ?, resolved_at = ?, resolved_policy_id = ? WHERE id = ?",
+      ).run(status, now.toISOString(), policyId, id)
+      await this.writeAudit({
+        outcome: action === "ignore" ? "dismissed" : action === "new" ? "created" : "updated",
+        reason: "human_reviewed_pending",
+        pendingId: id,
+        candidate,
+        now,
+        policyId,
+        versionId: record?.currentVersionId,
+        detail: { action, enteredBy },
+      })
+      return { status, policyId, alreadyHandled: false }
     }))
   }
 
@@ -877,9 +995,10 @@ export class PolicyAutoService {
   private async enqueuePending(candidate: PolicyAutoCandidate, reason: string, now: Date): Promise<string> {
     const at = now.toISOString()
     const fp = candidateFingerprintKey(candidate)
+    // Replaying an identical candidate keeps an already reviewed row settled.
     const existing = await this.db.prepare(
       `SELECT id FROM policy_auto_pending
-       WHERE status = 'pending' AND country_code = ? AND IFNULL(publisher,'') = ? AND IFNULL(document_number,'') = ?
+       WHERE country_code = ? AND IFNULL(publisher,'') = ? AND IFNULL(document_number,'') = ?
          AND reason = ? AND IFNULL(candidate_fp,'') = ?
        LIMIT 1`,
     ).get(
@@ -912,7 +1031,7 @@ export class PolicyAutoService {
       // Concurrent insert of the same pending key → re-select winner.
       const raced = await this.db.prepare(
         `SELECT id FROM policy_auto_pending
-         WHERE status = 'pending' AND country_code = ? AND IFNULL(publisher,'') = ? AND IFNULL(document_number,'') = ?
+         WHERE country_code = ? AND IFNULL(publisher,'') = ? AND IFNULL(document_number,'') = ?
            AND reason = ? AND IFNULL(candidate_fp,'') = ?
          LIMIT 1`,
       ).get(
@@ -928,7 +1047,7 @@ export class PolicyAutoService {
   }
 
   private async writeAudit(args: {
-    outcome: PolicyAutoOutcome
+    outcome: PolicyAutoOutcome | "dismissed"
     reason?: string
     candidate: PolicyAutoCandidate
     now: Date

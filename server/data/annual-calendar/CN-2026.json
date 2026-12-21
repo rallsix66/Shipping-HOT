@@ -1,0 +1,663 @@
+{
+  "schemaVersion": 1,
+  "status": "reference_display",
+  "datasetId": "calendar-CN-2026",
+  "countryCode": "CN",
+  "year": 2026,
+  "review": {
+    "aiCheckedAt": "2026-11-18",
+    "humanReviewStatus": "pending",
+    "userConfirmationStatus": "approved_for_reference_display_2026-11-18"
+  },
+  "dateSemantics": "中国大陆当地公历日期（YYYY-MM-DD）",
+  "scope": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+  "coverageStatus": "complete_for_listed_annual_notice",
+  "counts": {
+    "holidayPeriods": 7,
+    "holidayDates": 33,
+    "makeupWorkdays": 6,
+    "events": 39
+  },
+  "sourceDocuments": [
+    {
+      "id": "CN-2026-GWY-2025-7",
+      "officialInstitutions": [
+        "国务院办公厅"
+      ],
+      "documentNumbers": [
+        "国办发明电〔2025〕7号"
+      ],
+      "publishedAt": "2025-11-04",
+      "url": "https://www.gov.cn/gongbao/2025/issue_12406/material/gwygb202532.pdf",
+      "evidenceStatus": "official_original_verified",
+      "relationshipToAnnualCalendar": "annual_holiday_and_makeup_workday_arrangements",
+      "evidenceLocator": "《中华人民共和国国务院公报》2025年第32号，第17–18页"
+    }
+  ],
+  "events": [
+    {
+      "id": "CN-2026-YUANDAN-HOLIDAY-2026-01-01",
+      "countryCode": "CN",
+      "date": "2026-01-01",
+      "nameZh": "元旦放假",
+      "shortNameZh": "元旦放假",
+      "nameLocal": "元旦放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-YUANDAN-HOLIDAY-2026-01-02",
+      "countryCode": "CN",
+      "date": "2026-01-02",
+      "nameZh": "元旦放假",
+      "shortNameZh": "元旦放假",
+      "nameLocal": "元旦放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-YUANDAN-HOLIDAY-2026-01-03",
+      "countryCode": "CN",
+      "date": "2026-01-03",
+      "nameZh": "元旦放假",
+      "shortNameZh": "元旦放假",
+      "nameLocal": "元旦放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-YUANDAN-WORK-2026-01-04",
+      "countryCode": "CN",
+      "date": "2026-01-04",
+      "nameZh": "元旦调休上班",
+      "shortNameZh": "调休上班",
+      "nameLocal": "元旦调休上班",
+      "type": "makeup_workday",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-CHUNJIE-WORK-2026-02-14",
+      "countryCode": "CN",
+      "date": "2026-02-14",
+      "nameZh": "春节调休上班",
+      "shortNameZh": "调休上班",
+      "nameLocal": "春节调休上班",
+      "type": "makeup_workday",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-CHUNJIE-HOLIDAY-2026-02-15",
+      "countryCode": "CN",
+      "date": "2026-02-15",
+      "nameZh": "春节放假",
+      "shortNameZh": "春节放假",
+      "nameLocal": "春节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-CHUNJIE-HOLIDAY-2026-02-16",
+      "countryCode": "CN",
+      "date": "2026-02-16",
+      "nameZh": "春节放假",
+      "shortNameZh": "春节放假",
+      "nameLocal": "春节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-CHUNJIE-HOLIDAY-2026-02-17",
+      "countryCode": "CN",
+      "date": "2026-02-17",
+      "nameZh": "春节放假",
+      "shortNameZh": "春节放假",
+      "nameLocal": "春节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-CHUNJIE-HOLIDAY-2026-02-18",
+      "countryCode": "CN",
+      "date": "2026-02-18",
+      "nameZh": "春节放假",
+      "shortNameZh": "春节放假",
+      "nameLocal": "春节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-CHUNJIE-HOLIDAY-2026-02-19",
+      "countryCode": "CN",
+      "date": "2026-02-19",
+      "nameZh": "春节放假",
+      "shortNameZh": "春节放假",
+      "nameLocal": "春节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-CHUNJIE-HOLIDAY-2026-02-20",
+      "countryCode": "CN",
+      "date": "2026-02-20",
+      "nameZh": "春节放假",
+      "shortNameZh": "春节放假",
+      "nameLocal": "春节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-CHUNJIE-HOLIDAY-2026-02-21",
+      "countryCode": "CN",
+      "date": "2026-02-21",
+      "nameZh": "春节放假",
+      "shortNameZh": "春节放假",
+      "nameLocal": "春节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-CHUNJIE-HOLIDAY-2026-02-22",
+      "countryCode": "CN",
+      "date": "2026-02-22",
+      "nameZh": "春节放假",
+      "shortNameZh": "春节放假",
+      "nameLocal": "春节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-CHUNJIE-HOLIDAY-2026-02-23",
+      "countryCode": "CN",
+      "date": "2026-02-23",
+      "nameZh": "春节放假",
+      "shortNameZh": "春节放假",
+      "nameLocal": "春节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-CHUNJIE-WORK-2026-02-28",
+      "countryCode": "CN",
+      "date": "2026-02-28",
+      "nameZh": "春节调休上班",
+      "shortNameZh": "调休上班",
+      "nameLocal": "春节调休上班",
+      "type": "makeup_workday",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-QINGMING-HOLIDAY-2026-04-04",
+      "countryCode": "CN",
+      "date": "2026-04-04",
+      "nameZh": "清明节放假",
+      "shortNameZh": "清明节放假",
+      "nameLocal": "清明节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-QINGMING-HOLIDAY-2026-04-05",
+      "countryCode": "CN",
+      "date": "2026-04-05",
+      "nameZh": "清明节放假",
+      "shortNameZh": "清明节放假",
+      "nameLocal": "清明节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-QINGMING-HOLIDAY-2026-04-06",
+      "countryCode": "CN",
+      "date": "2026-04-06",
+      "nameZh": "清明节放假",
+      "shortNameZh": "清明节放假",
+      "nameLocal": "清明节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-LAODONG-HOLIDAY-2026-05-01",
+      "countryCode": "CN",
+      "date": "2026-05-01",
+      "nameZh": "劳动节放假",
+      "shortNameZh": "劳动节放假",
+      "nameLocal": "劳动节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-LAODONG-HOLIDAY-2026-05-02",
+      "countryCode": "CN",
+      "date": "2026-05-02",
+      "nameZh": "劳动节放假",
+      "shortNameZh": "劳动节放假",
+      "nameLocal": "劳动节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-LAODONG-HOLIDAY-2026-05-03",
+      "countryCode": "CN",
+      "date": "2026-05-03",
+      "nameZh": "劳动节放假",
+      "shortNameZh": "劳动节放假",
+      "nameLocal": "劳动节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-LAODONG-HOLIDAY-2026-05-04",
+      "countryCode": "CN",
+      "date": "2026-05-04",
+      "nameZh": "劳动节放假",
+      "shortNameZh": "劳动节放假",
+      "nameLocal": "劳动节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-LAODONG-HOLIDAY-2026-05-05",
+      "countryCode": "CN",
+      "date": "2026-05-05",
+      "nameZh": "劳动节放假",
+      "shortNameZh": "劳动节放假",
+      "nameLocal": "劳动节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-LAODONG-WORK-2026-05-09",
+      "countryCode": "CN",
+      "date": "2026-05-09",
+      "nameZh": "劳动节调休上班",
+      "shortNameZh": "调休上班",
+      "nameLocal": "劳动节调休上班",
+      "type": "makeup_workday",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-DUANWU-HOLIDAY-2026-06-19",
+      "countryCode": "CN",
+      "date": "2026-06-19",
+      "nameZh": "端午节放假",
+      "shortNameZh": "端午节放假",
+      "nameLocal": "端午节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-DUANWU-HOLIDAY-2026-06-20",
+      "countryCode": "CN",
+      "date": "2026-06-20",
+      "nameZh": "端午节放假",
+      "shortNameZh": "端午节放假",
+      "nameLocal": "端午节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-DUANWU-HOLIDAY-2026-06-21",
+      "countryCode": "CN",
+      "date": "2026-06-21",
+      "nameZh": "端午节放假",
+      "shortNameZh": "端午节放假",
+      "nameLocal": "端午节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-GUOQING-WORK-2026-09-20",
+      "countryCode": "CN",
+      "date": "2026-09-20",
+      "nameZh": "国庆节调休上班",
+      "shortNameZh": "调休上班",
+      "nameLocal": "国庆节调休上班",
+      "type": "makeup_workday",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-ZHONGQIU-HOLIDAY-2026-09-25",
+      "countryCode": "CN",
+      "date": "2026-09-25",
+      "nameZh": "中秋节放假",
+      "shortNameZh": "中秋节放假",
+      "nameLocal": "中秋节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-ZHONGQIU-HOLIDAY-2026-09-26",
+      "countryCode": "CN",
+      "date": "2026-09-26",
+      "nameZh": "中秋节放假",
+      "shortNameZh": "中秋节放假",
+      "nameLocal": "中秋节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-ZHONGQIU-HOLIDAY-2026-09-27",
+      "countryCode": "CN",
+      "date": "2026-09-27",
+      "nameZh": "中秋节放假",
+      "shortNameZh": "中秋节放假",
+      "nameLocal": "中秋节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-GUOQING-HOLIDAY-2026-10-01",
+      "countryCode": "CN",
+      "date": "2026-10-01",
+      "nameZh": "国庆节放假",
+      "shortNameZh": "国庆节放假",
+      "nameLocal": "国庆节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-GUOQING-HOLIDAY-2026-10-02",
+      "countryCode": "CN",
+      "date": "2026-10-02",
+      "nameZh": "国庆节放假",
+      "shortNameZh": "国庆节放假",
+      "nameLocal": "国庆节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-GUOQING-HOLIDAY-2026-10-03",
+      "countryCode": "CN",
+      "date": "2026-10-03",
+      "nameZh": "国庆节放假",
+      "shortNameZh": "国庆节放假",
+      "nameLocal": "国庆节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-GUOQING-HOLIDAY-2026-10-04",
+      "countryCode": "CN",
+      "date": "2026-10-04",
+      "nameZh": "国庆节放假",
+      "shortNameZh": "国庆节放假",
+      "nameLocal": "国庆节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-GUOQING-HOLIDAY-2026-10-05",
+      "countryCode": "CN",
+      "date": "2026-10-05",
+      "nameZh": "国庆节放假",
+      "shortNameZh": "国庆节放假",
+      "nameLocal": "国庆节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-GUOQING-HOLIDAY-2026-10-06",
+      "countryCode": "CN",
+      "date": "2026-10-06",
+      "nameZh": "国庆节放假",
+      "shortNameZh": "国庆节放假",
+      "nameLocal": "国庆节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-GUOQING-HOLIDAY-2026-10-07",
+      "countryCode": "CN",
+      "date": "2026-10-07",
+      "nameZh": "国庆节放假",
+      "shortNameZh": "国庆节放假",
+      "nameLocal": "国庆节放假",
+      "type": "public_holiday_arrangement",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    },
+    {
+      "id": "CN-2026-GUOQING-WORK-2026-10-10",
+      "countryCode": "CN",
+      "date": "2026-10-10",
+      "nameZh": "国庆节调休上班",
+      "shortNameZh": "调休上班",
+      "nameLocal": "国庆节调休上班",
+      "type": "makeup_workday",
+      "geographicScope": "中国大陆",
+      "subjectAndConditionsZh": "中国大陆全国节假日安排；港口、海关作业以各自公告为准。",
+      "sourceDocumentIds": [
+        "CN-2026-GWY-2025-7"
+      ],
+      "verificationStatus": "official_original_verified",
+      "notesZh": ""
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import { createMockSnapshot } from "@shared/shipping-fixtures"
 import type { FeedItem, FeedItemDisplay, HotItem, TranslationSettings } from "@shared/shipping"
 import { initShippingTables } from "#/database/shipping"
 import { TranslationRepository } from "#/database/translation"
+import { LlmRegistryRepository } from "#/database/llm-registry"
 import { mapFeedItemsForDisplay, mapHotItemsForDisplay } from "#/services/feed-translation-display"
 import { TranslationService } from "#/services/translation-service"
 
@@ -80,11 +81,22 @@ describe("feed translation display mapper", () => {
     const title = service.prepare({ entityType: "feed_item", entityId: item.id, fieldName: "title", sourceText: item.title, targetLanguage: "zh-CN" })
     const summary = service.prepare({ entityType: "feed_item", entityId: item.id, fieldName: "summary", sourceText: item.summary, targetLanguage: "zh-CN" })
     const repository = new TranslationRepository(database)
-    await repository.save(cacheRecord(title, "蛇口港作业窗口提醒"))
+    const registry = new LlmRegistryRepository(database)
+    const provider = await registry.createProvider({ name: "Fixture translator", baseUrl: "https://example.test/v1", apiCompat: "openai" })
+    const model = await registry.createModel({ providerId: provider.id, modelName: "fixture-a", purpose: "chat", currency: "USD", unitPriceIn: 1, unitPriceOut: 2 })
+    await registry.upsertBinding({ step: "translation", modelId: model.id, updatedBy: "fixture" })
+    await repository.save(cacheRecord(title, "蛇口港作业窗口提醒", { provider: provider.id, model: model.modelName }))
     await repository.save(cacheRecord(summary, "码头建议预留缓冲时间", { provider: "legacy", model: "legacy-v1" }))
 
     const [display] = await mapFeedItemsForDisplay(database, [item], enabledTranslation, new Date())
-    expect(display).toMatchObject({ title: item.title, summary: item.summary, displayTitle: "蛇口港作业窗口提醒", displaySummary: "码头建议预留缓冲时间", translation: { title: "translated", summary: "historical" } })
+    expect(display).toMatchObject({
+      title: item.title,
+      summary: item.summary,
+      displayTitle: "蛇口港作业窗口提醒",
+      displaySummary: "码头建议预留缓冲时间",
+      translation: { title: "translated", summary: "historical" },
+      translationModels: { title: { providerId: provider.id, model: "fixture-a" }, summary: { providerId: "legacy", model: "legacy-v1" } },
+    })
     native.close()
   })
 
@@ -121,7 +133,8 @@ describe("feed translation display mapper", () => {
 
     const [cachedDisplay] = await mapFeedItemsForDisplay(database, [item], disabledTranslation, new Date())
     expect(cachedDisplay.displayTitle).toBe("旧标题")
-    expect(cachedDisplay.translation.title).toBe("translated")
+    expect(cachedDisplay.translation.title).toBe("historical")
+    expect(cachedDisplay.translationModels?.title).toEqual({ providerId: "deepseek", model: "deepseek-v4-flash" })
     native.close()
   })
 

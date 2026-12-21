@@ -4,6 +4,7 @@ import { ShippingRepository } from "#/database/shipping"
 import type { ShippingDataMode } from "#/database/runtime"
 import { defaultShippingSettings } from "#/database/runtime"
 import { TranslationRepository, translationLookupKey } from "#/database/translation"
+import { resolveStepBinding } from "#/intel/llm/registry"
 import { TranslationService, feedTranslationSources } from "#/services/translation-service"
 import { normalizeTranslationSettings } from "#/services/translation-settings"
 
@@ -36,11 +37,10 @@ export async function mapFeedItemsForDisplay(
   now = new Date(),
 ): Promise<FeedItemDisplay[]> {
   const settings = normalizeTranslationSettings(settingsValue)
+  const binding = await resolveStepBinding(database, "translation")
+  const preference = binding.ok ? { providerId: binding.provider.id, model: binding.model.modelName } : undefined
   const repository = new TranslationRepository(database)
-  const service = new TranslationService(repository, undefined, {
-    targetLanguage: settings.targetLanguage,
-    preference: { providerId: settings.providerId, model: settings.model },
-  })
+  const service = new TranslationService(repository, undefined, { targetLanguage: settings.targetLanguage })
   const preparedByItem = new Map<string, Map<string, ReturnType<TranslationService["prepare"]>>>()
   const lookups = [] as Array<ReturnType<TranslationService["prepare"]>>
 
@@ -54,7 +54,7 @@ export async function mapFeedItemsForDisplay(
     preparedByItem.set(item.id, prepared)
   }
 
-  const cacheResults = await repository.findSuccessfulBatch(lookups, { providerId: settings.providerId, model: settings.model })
+  const cacheResults = await repository.findSuccessfulBatch(lookups, preference)
   return items.map((item) => {
     const prepared = preparedByItem.get(item.id) ?? new Map()
     const valueFor = (fieldName: "title" | "summary") => {
@@ -62,14 +62,18 @@ export async function mapFeedItemsForDisplay(
       if (!source) return { value: item[fieldName], state: "original" as const }
       const result = cacheResults.get(translationLookupKey(source))
       const cache = result?.cache
-      const historical = Boolean(cache && (cache.provider !== settings.providerId || cache.model !== settings.model))
+      const historical = Boolean(cache && (cache.provider !== preference?.providerId || cache.model !== preference?.model))
       return {
         value: translatedValue(item[fieldName], cache?.translatedText),
         state: displayState(item[fieldName], cache?.translatedText, historical, result?.pending ?? false, result?.failed ?? false),
+        translationModel: cache?.translatedText?.trim() ? { providerId: cache.provider, model: cache.model } : undefined,
       }
     }
     const title = valueFor("title")
     const summary = valueFor("summary")
+    const translationModels = title.translationModel || summary.translationModel
+      ? { title: title.translationModel, summary: summary.translationModel }
+      : undefined
     // Keep this guard close to the mapper so a malformed cache row can never
     // replace an original fact with an empty display value.
     if (!hasDisplayText(title.value, item.title) || !hasDisplayText(summary.value, item.summary)) {
@@ -88,6 +92,7 @@ export async function mapFeedItemsForDisplay(
       displayTitle: title.value,
       displaySummary: summary.value,
       translation: { title: title.state, summary: summary.state },
+      ...(translationModels && { translationModels }),
     }
   })
 }

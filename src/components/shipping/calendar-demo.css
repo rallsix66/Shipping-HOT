@@ -57,4 +57,33 @@
 .calendar-demo .annual-option{flex-wrap:wrap;line-height:1.6;margin:6px 0}
 .calendar-demo .annual-filter-note{display:block}
 .calendar-demo .annual-controls{flex-wrap:wrap}
+.calendar-demo .annual-shutdown-entry { margin-bottom: 14px; }
+.annual-shutdown-entry > summary { padding: 12px 16px; font-size: 14px; font-weight: 650; cursor: pointer; }
+.annual-shutdown-form { padding: 0 16px 14px; }
+.annual-shutdown-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.annual-shutdown-form p { font-size: 13px; color: var(--annual-muted); margin: 0 0 10px; }
+.annual-shutdown-form [role="alert"] { color: var(--ink); margin-top: 8px; }
+.annual-shutdown-form [role="status"] { margin-top: 8px; }
+.annual-shutdown-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; margin-bottom: 12px; }
+.annual-shutdown-fields label { display: grid; gap: 5px; align-content: start; min-width: 0; font-size: 13px; }
+.annual-shutdown-fields .annual-shutdown-wide { grid-column: 1 / -1; }
+.annual-shutdown-fields input, .annual-shutdown-fields select, .annual-shutdown-fields textarea, .annual-date-jump input { min-width: 0; max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; }
+.annual-shutdown-fields textarea { resize: vertical; }
+.annual-shutdown-count { display: block; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; font-size: 11px; font-weight: 600; padding: 1px 4px; }
+.annual-date-jump { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; font-size: 13px; }
+.annual-date-jump label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.annual-date-jump .annual-button { padding: 6px 8px; }
+.annual-shutdown-details { border-top: 1px solid var(--line); }
+.calendar-demo .annual-shutdown-details > h3, .calendar-demo .annual-shutdown-details > p { padding-inline: 16px; }
+.annual-shutdown-details [data-testid="calendar-shutdown-operation"] { white-space: pre-wrap; overflow-wrap: anywhere; }
+.calendar-demo .annual-CN.annual-dot { background: var(--cc-line); }
+.annual-promo-actions { max-width: 100%; }
+.annual-promo-actions p { margin-top: 6px; color: var(--ink-2); font-size: 12px; }
+.annual-promo-confirm { margin-top: 10px; }
+.annual-promo-confirm summary { cursor: pointer; color: var(--accent); }
+.annual-promo-confirm form { margin-top: 8px; }
+.annual-promo-confirm fieldset { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.annual-promo-confirm label { display: grid; gap: 4px; }
+.annual-promo-confirm select, .annual-promo-confirm input { min-width: 0; width: 100%; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.annual-promo-confirm [role="alert"] { margin-top: 6px; }
 @media(max-width:1500px){.calendar-demo .annual-layout{grid-template-columns:minmax(0,1fr)}.calendar-demo .annual-details{grid-column:auto}.calendar-demo .annual-filters{flex-direction:row;flex-wrap:wrap}.calendar-demo .annual-filter-note{flex-basis:100%}}

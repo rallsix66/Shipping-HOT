@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { myFetch } from "~/utils"
 
 interface SecretMeta {
@@ -50,6 +51,10 @@ const STEPS = [
   "translation",
 ] as const
 
+function stepLabel(step: string) {
+  return step === "translation" ? "翻译" : step
+}
+
 function apiErrorCode(error: unknown): string {
   if (error && typeof error === "object" && "data" in error) {
     const data = (error as { data?: { message?: string } }).data
@@ -57,6 +62,38 @@ function apiErrorCode(error: unknown): string {
   }
   if (error instanceof Error && error.message) return error.message
   return "request_failed"
+}
+
+const configuredTestErrors = new Map([
+  ["provider_not_found", "服务商不存在或已禁用"],
+  ["model_not_found", "该服务商下的模型不存在或已禁用"],
+  ["configured_model_changed", "服务商或模型配置已变更，请重新选择"],
+  ["paid_budget_unconfigured", "尚未配置共享预算"],
+  ["paid_budget_zero", "共享预算为 0"],
+  ["paid_budget_exhausted", "共享预算余量不足"],
+  ["paid_budget_currency_mismatch", "模型与共享预算币种不同"],
+  ["paid_secret_missing", "服务商未配置密钥"],
+  ["llm_output_invalid", "服务商未返回有效文本或非空向量"],
+  ["llm_output_limit_exceeded", "服务商响应超出测试输出上限"],
+  ["llm_provider_auth_failed", "服务商拒绝凭据或权限不足"],
+  ["llm_provider_model_unavailable", "服务商端的模型或接口不可用"],
+  ["llm_provider_rate_limited", "服务商限制了请求频率或额度"],
+  ["llm_timeout_unknown", "测试请求超时，结果未知"],
+  ["llm_http_unknown", "服务商接口返回错误，结果未知"],
+  ["llm_response_unverifiable", "无法核验服务商返回的模型或用量"],
+  ["llm_response_oversize", "服务商响应超过大小限制"],
+  ["llm_network_unknown", "无法取得服务商响应，结果未知"],
+  ["paid_result_unknown", "无法核实本次请求结果"],
+  ["request_failed", "未取得测试结果"],
+])
+
+function configuredTestFailure(code: string) {
+  const message = configuredTestErrors.get(code)
+  return message ? `${message}（${code}）` : code
+}
+
+function modelPurposeLabel(purpose: ModelItem["purpose"]) {
+  return purpose === "embedding" ? "向量" : "聊天"
 }
 
 function bindingStatus(
@@ -82,10 +119,10 @@ function bindingStatus(
 
 /**
  * Settings block for ADR-007 LLM registry.
- * Test-connection uses offline mock transport only; UI labels results as 测试结果.
  * Manage UI: edit / disable / delete (with explicit confirm); secret rotate (blank = keep).
  */
 export function LlmSettingsPanel() {
+  const queryClient = useQueryClient()
   const [providers, setProviders] = useState<ProviderItem[]>([])
   const [models, setModels] = useState<ModelItem[]>([])
   const [bindings, setBindings] = useState<BindingItem[]>([])
@@ -105,6 +142,7 @@ export function LlmSettingsPanel() {
   const [testModelId, setTestModelId] = useState("")
   const [actionMessage, setActionMessage] = useState<string>()
   const [testMessage, setTestMessage] = useState<string>()
+  const [configuredTestMessage, setConfiguredTestMessage] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [editingProviderId, setEditingProviderId] = useState<string>()
   const [editProviderName, setEditProviderName] = useState("")
@@ -235,6 +273,11 @@ export function LlmSettingsPanel() {
     }
   }, [])
 
+  const reloadAfterRegistryChange = async () => {
+    await reload()
+    await queryClient.invalidateQueries({ queryKey: ["translation-status"] })
+  }
+
   // First mount only: hydrate budget form once. Selector changes must not re-sync.
   useEffect(() => {
     void reload({ syncBudgetForm: true })
@@ -253,8 +296,10 @@ export function LlmSettingsPanel() {
 
   const testModelsForProvider = models.filter(model => model.providerId === testProviderId)
   const providerIdForModelValid = Boolean(providerIdForModel && providers.some(item => item.id === providerIdForModel))
-  const testProviderValid = Boolean(testProviderId && providers.some(item => item.id === testProviderId))
-  const testModelValid = Boolean(testProviderValid && testModelId && testModelsForProvider.some(model => model.id === testModelId))
+  const testProvider = providers.find(item => item.id === testProviderId)
+  const testModel = testModelsForProvider.find(model => model.id === testModelId)
+  const testProviderValid = Boolean(testProvider)
+  const testModelValid = Boolean(testProvider && testModel)
   const bindModelExists = models.some(model => model.id === bindModelId)
 
   const bindingViews = useMemo(
@@ -278,7 +323,7 @@ export function LlmSettingsPanel() {
       setName("")
       setApiKey("")
       setActionMessage("服务商已保存（密钥仅脱敏展示）")
-      await reload()
+      await reloadAfterRegistryChange()
     } catch (error) {
       setActionMessage(`保存失败：${apiErrorCode(error)}`)
     } finally {
@@ -318,7 +363,7 @@ export function LlmSettingsPanel() {
           ? "服务商已更新（密钥已更换；页面仅脱敏展示）"
           : "服务商已更新（未提交密钥字段，现有密钥保留）",
       )
-      await reload()
+      await reloadAfterRegistryChange()
     } catch (error) {
       // Keep form values on failure; show real error code (never claim success).
       setEditProviderName(retainedName)
@@ -339,7 +384,7 @@ export function LlmSettingsPanel() {
         body: { enabled: !provider.enabled },
       })
       setActionMessage(provider.enabled ? `服务商 ${provider.name} 已禁用` : `服务商 ${provider.name} 已启用`)
-      await reload()
+      await reloadAfterRegistryChange()
     } catch (error) {
       setActionMessage(`启用/禁用失败：${apiErrorCode(error)}`)
     } finally {
@@ -368,7 +413,7 @@ export function LlmSettingsPanel() {
       })
       setModelName("")
       setActionMessage("模型已保存")
-      await reload()
+      await reloadAfterRegistryChange()
     } catch (error) {
       setActionMessage(`模型保存失败：${apiErrorCode(error)}`)
     } finally {
@@ -416,7 +461,7 @@ export function LlmSettingsPanel() {
       setEditCurrency(updated.currency)
       setEditingModelId(undefined)
       setActionMessage(`模型已更新（回读价格 in=${updated.unitPriceIn} out=${updated.unitPriceOut} ${updated.currency}）`)
-      await reload()
+      await reloadAfterRegistryChange()
     } catch (error) {
       setEditModelName(retained.name)
       setEditModelPurpose(retained.purpose)
@@ -438,7 +483,7 @@ export function LlmSettingsPanel() {
         body: { enabled: !model.enabled },
       })
       setActionMessage(model.enabled ? `模型 ${model.modelName} 已禁用` : `模型 ${model.modelName} 已启用`)
-      await reload()
+      await reloadAfterRegistryChange()
     } catch (error) {
       setActionMessage(`模型启用/禁用失败：${apiErrorCode(error)}`)
     } finally {
@@ -454,8 +499,8 @@ export function LlmSettingsPanel() {
         method: "PUT",
         body: { step: bindStep, modelId: bindModelId, updatedBy: "settings-ui" },
       })
-      setActionMessage(`步骤 ${bindStep} 已绑定到 ${bindModelId}`)
-      await reload()
+      setActionMessage(`步骤 ${stepLabel(bindStep)} 已绑定到 ${bindModelId}`)
+      await reloadAfterRegistryChange()
     } catch (error) {
       setActionMessage(`绑定失败：${apiErrorCode(error)}`)
     } finally {
@@ -486,7 +531,7 @@ export function LlmSettingsPanel() {
         if (providerIdForModel === target.id) setProviderIdForModel("")
         if (testProviderId === target.id) setTestProviderId("")
       }
-      await reload()
+      await reloadAfterRegistryChange()
     } catch (error) {
       const code = apiErrorCode(error)
       setActionMessage(
@@ -533,6 +578,7 @@ export function LlmSettingsPanel() {
   const testConnection = async () => {
     setBusy(true)
     setTestMessage(undefined)
+    setConfiguredTestMessage(undefined)
     try {
       const result = await myFetch<{
         ok: boolean
@@ -562,6 +608,49 @@ export function LlmSettingsPanel() {
     }
   }
 
+  const testConfiguredModel = async () => {
+    if (!testProvider || !testModel || busy) return
+    const target = `${testProvider.name} · ${testModel.modelName}（${modelPurposeLabel(testModel.purpose)}）`
+    setBusy(true)
+    setTestMessage(undefined)
+    setConfiguredTestMessage(undefined)
+    try {
+      const result = await myFetch<{
+        ok: boolean
+        kind: string
+        transport: string
+        providerId?: string
+        modelId?: string
+        modelName?: string
+        purpose?: ModelItem["purpose"]
+        receiptId?: string
+        code?: string
+        outcomeUnknown?: boolean
+      }>("/shipping/llm/test-configured-model", {
+        method: "POST",
+        body: { providerId: testProvider.id, modelId: testModel.id },
+        timeout: 30_000,
+      })
+      if (result.kind !== "test_result" || result.transport !== "configured_model_http") {
+        setConfiguredTestMessage(`连接失败：${target} · 无法核对本次测试结果`)
+      } else if (!result.ok) {
+        const receipt = result.receiptId ? ` · 回执 ${result.receiptId}` : ""
+        const settlement = result.outcomeUnknown ? " · 计费结果待核对" : ""
+        setConfiguredTestMessage(`连接失败：${target} · ${configuredTestFailure(result.code ?? "request_failed")}${settlement}${receipt}`)
+      } else if (result.providerId === testProvider.id && result.modelId === testModel.id
+        && result.modelName === testModel.modelName && result.purpose === testModel.purpose && result.receiptId) {
+        setConfiguredTestMessage(`连接成功：${target} · 回执 ${result.receiptId}`)
+      } else {
+        setConfiguredTestMessage(`连接失败：${target} · 模型或回执与本次测试不匹配`)
+      }
+    } catch (error) {
+      setConfiguredTestMessage(`连接失败：${target} · ${configuredTestFailure(apiErrorCode(error))}`)
+    } finally {
+      await refreshSharedBudgetStatus()
+      setBusy(false)
+    }
+  }
+
   const saveSharedBudget = async () => {
     setBusy(true)
     setSharedBudgetMessage(undefined)
@@ -587,6 +676,7 @@ export function LlmSettingsPanel() {
       setSharedBudgetStatus(status)
       applySharedBudgetForm(status, { force: true })
       setSharedBudgetMessage(`共享 LLM 总池已保存（回读 ${status.monthlyBudget ?? "—"} ${status.currency ?? ""} · 状态 ${status.state}）`)
+      await queryClient.invalidateQueries({ queryKey: ["translation-status"] })
     } catch (error) {
       setSharedBudgetMessage(`共享 LLM 总池保存失败：${apiErrorCode(error)}`)
     } finally {
@@ -617,6 +707,7 @@ export function LlmSettingsPanel() {
       setSharedBudgetStatus(status)
       applySharedBudgetForm(status, { force: true })
       setSharedBudgetMessage(`共享 LLM 总池已清空（回读状态 ${status.state}）`)
+      await queryClient.invalidateQueries({ queryKey: ["translation-status"] })
     } catch (error) {
       setSharedBudgetMessage(`共享 LLM 总池清空失败：${apiErrorCode(error)}`)
     } finally {
@@ -628,10 +719,9 @@ export function LlmSettingsPanel() {
     <section className="glass-panel translation-panel max-w-2xl p-6" aria-label="模型服务商设置" data-testid="llm-settings-panel">
       <p className="text-xs op-65">
         按 ADR-007 管理 OpenAI 兼容服务商、模型与步骤绑定。密钥只存 SecretStore 引用，页面仅显示脱敏状态。
-        「测试连接」默认走离线 mock，结果必须标为测试结果，不能当作真实服务商已连接。未配置/超预算时零调用。
-        翻译默认 DeepSeek 硬绑定仍保留，本片不打断现网翻译。
+        自动翻译使用下方「翻译」步骤绑定的模型。失效时暂停新的翻译请求，已保存的译文保留原模型信息。
         本片管理 UI：服务商/模型的编辑、禁用、删除（删除需明确确认）；模型价格/币种/用途；绑定失效明示且不静默换模型；
-        密钥脱敏与假密钥更换（空白不覆盖）；删除服务商不声称已删除 SecretStore 密钥。
+        密钥脱敏与更换（空白不覆盖）；删除服务商不声称已删除 SecretStore 密钥。
       </p>
       {loadError && (
         <p className="mt-3 text-sm text-rose-600" data-testid="llm-load-error">
@@ -860,7 +950,7 @@ export function LlmSettingsPanel() {
                 </label>
                 <label className="setting-row">
                   <span>
-                    <strong>更换 API Key（假密钥）</strong>
+                    <strong>更换 API Key</strong>
                     <small>留空不覆盖现有密钥；仅写入 llm-registry: 命名空间</small>
                   </span>
                   <input
@@ -1056,7 +1146,7 @@ export function LlmSettingsPanel() {
         {bindingViews.map(({ binding, status }) => (
           <div key={binding.step} className="setting-row" data-testid={`llm-binding-row-${binding.step}`}>
             <span>
-              <strong>{binding.step}</strong>
+              <strong>{stepLabel(binding.step)}</strong>
               <small>{binding.updatedAt}</small>
             </span>
             <span className="setting-readonly" data-testid={`llm-binding-status-${binding.step}`}>
@@ -1069,7 +1159,7 @@ export function LlmSettingsPanel() {
         <label className="setting-row">
           <span><strong>步骤</strong></span>
           <select className="setting-input" data-testid="llm-binding-step" value={bindStep} onChange={e => setBindStep(e.target.value)}>
-            {STEPS.map(step => <option key={step} value={step}>{step}</option>)}
+            {STEPS.map(step => <option key={step} value={step}>{stepLabel(step)}</option>)}
           </select>
         </label>
         <label className="setting-row">
@@ -1101,25 +1191,33 @@ export function LlmSettingsPanel() {
       </div>
 
       <div className="mt-8 space-y-3">
-        <strong>测试连接（mock）</strong>
-        <p className="text-xs op-60">计入共享月预算与 paid_receipt；默认 mock transport。结果是测试结果，不是真实服务商已连接。</p>
+        <strong>模型连接测试</strong>
+        <p className="text-xs op-60">测试已配置模型会向所选服务商发送一次固定请求，使用共享月预算，不发送业务资料。模拟测试使用本机模拟结果。</p>
         <label className="setting-row">
           <span><strong>服务商</strong></span>
           <select
             className="setting-input"
             data-testid="llm-test-provider"
             value={testProviderValid ? testProviderId : ""}
+            disabled={busy}
             onChange={(e) => {
               const next = e.target.value
               setTestProviderId(next)
               const nextModels = models.filter(model => model.providerId === next)
               setTestModelId(nextModels[0]?.id ?? "")
+              setTestMessage(undefined)
+              setConfiguredTestMessage(undefined)
             }}
           >
             {!testProviderValid
               ? <option value="">（请选择有效服务商）</option>
               : null}
-            {providers.map(provider => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
+            {providers.map(provider => (
+              <option key={provider.id} value={provider.id}>
+                {provider.name}
+                {provider.enabled ? "" : "（已禁用）"}
+              </option>
+            ))}
           </select>
         </label>
         <label className="setting-row">
@@ -1128,22 +1226,43 @@ export function LlmSettingsPanel() {
             className="setting-input"
             data-testid="llm-test-model"
             value={testModelValid ? testModelId : ""}
-            onChange={e => setTestModelId(e.target.value)}
+            disabled={busy}
+            onChange={(e) => {
+              setTestModelId(e.target.value)
+              setTestMessage(undefined)
+              setConfiguredTestMessage(undefined)
+            }}
           >
+            {!testModelsForProvider.length && <option value="">（该服务商暂无模型）</option>}
             {testModelsForProvider.map(model => (
-              <option key={model.id} value={model.id}>{model.modelName}</option>
+              <option key={model.id} value={model.id}>
+                {model.modelName}
+                {`（${modelPurposeLabel(model.purpose)}${model.enabled ? "" : " · 已禁用"}）`}
+              </option>
             ))}
           </select>
         </label>
-        <button
-          type="button"
-          className="btn-gradient"
-          data-testid="llm-test-submit"
-          disabled={busy || !testModelValid}
-          onClick={() => void testConnection()}
-        >
-          测试连接（mock）
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn-gradient"
+            data-testid="llm-configured-test-submit"
+            disabled={busy || !testModelValid}
+            onClick={() => void testConfiguredModel()}
+          >
+            测试已配置模型
+          </button>
+          <button
+            type="button"
+            className="btn-gradient"
+            data-testid="llm-test-submit"
+            disabled={busy || !testModelValid}
+            onClick={() => void testConnection()}
+          >
+            测试连接（mock）
+          </button>
+        </div>
+        {configuredTestMessage && <p className="text-sm" role="status" data-testid="llm-configured-test-message">{configuredTestMessage}</p>}
         {testMessage && <p className="text-sm" data-testid="llm-test-message">{testMessage}</p>}
       </div>
     </section>

@@ -118,7 +118,8 @@ describe("readArticleTranslationView", () => {
     const a = version("version-a")
     for (const block of blocks("A")) await saveCache(a.id, block)
     const view = await readArticleTranslationView(database, detail(a, blocks("A")))
-    expect(view).toMatchObject({ versionId: "version-a", status: "complete", translated: 2 })
+    expect(view).toMatchObject({ versionId: "version-a", status: "complete", historical: 2 })
+    expect(view?.blocks[0].translationModel).toEqual({ providerId: "deepseek", model: "deepseek-v4-flash" })
   })
 
   it("returns the history version translation and never leaks A into B", async () => {
@@ -149,7 +150,7 @@ describe("readArticleTranslationView", () => {
     const saveSpy = vi.spyOn(TranslationRepository.prototype, "save").mockRejectedValue(new Error("save must not be called on a read path"))
     const view = await readArticleTranslationView(database, detail(a, blocks("A")), { enabled: false, targetLanguage: "zh-CN" } as never)
     saveSpy.mockRestore()
-    expect(view).toMatchObject({ status: "complete", translated: 2 })
+    expect(view).toMatchObject({ status: "complete", historical: 2 })
     const usage = native.prepare("select count(*) as n from provider_usage").get() as { n: number }
     expect(usage.n).toBe(0)
   })
@@ -172,6 +173,6 @@ describe("readArticleTranslationView", () => {
     // still complete and its cached translation stays readable.
     history.state.currentVersionId = "version-b"
     history.state.completenessStatus = "incomplete"
-    await expect(readArticleTranslationView(database, history)).resolves.toMatchObject({ versionId: "version-a", status: "complete", translated: 2 })
+    await expect(readArticleTranslationView(database, history)).resolves.toMatchObject({ versionId: "version-a", status: "complete", historical: 2 })
   })
 })

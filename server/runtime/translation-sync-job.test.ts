@@ -1,13 +1,15 @@
 import NativeDatabase from "better-sqlite3"
 import { createDatabase } from "db0"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import type { FeedItem, ShippingSettings } from "@shared/shipping"
 import { ShippingRepository, initShippingTables } from "#/database/shipping"
 import { RuntimeRepository, isProviderCircuitBlocked } from "#/database/runtime-jobs"
+import { LlmRegistryRepository } from "#/database/llm-registry"
 import { TranslationRepository } from "#/database/translation"
 import { ProviderError, type SecretSource, type SecretStore, type TranslationRequest } from "#/providers/contracts"
 import { FakeTranslationProvider } from "#/providers/translation/fake-provider"
 import { BackgroundRuntime } from "#/runtime/background-runtime"
+import { getDefaultRuntimeJobs } from "#/runtime/registry"
 import { TRANSLATION_PROVIDER_TIMEOUT_MS, createTranslationSyncJob } from "#/runtime/translation-sync-job"
 import { translationRetryBackoffMs } from "#/services/translation-failure-policy"
 import { mapFeedItemsForDisplay } from "#/services/feed-translation-display"
@@ -40,7 +42,7 @@ function createNativeDatabase() {
 class TestSecretStore implements SecretStore {
   constructor(private value = "test-secret") {}
 
-  async get() {
+  async get(_providerId?: string) {
     return this.value
   }
 
@@ -344,7 +346,7 @@ describe("translation T3A Runtime Foundation", () => {
     await expect(mapFeedItemsForDisplay(state.database, items, settings(true).translation, now)).resolves.toMatchObject([{
       displayTitle: "translated:Port delay",
       displaySummary: "translated:Ships are delayed.",
-      translation: { title: "translated", summary: "translated" },
+      translation: { title: "historical", summary: "historical" },
     }])
     state.native.close()
   })
@@ -417,5 +419,81 @@ describe("translation T3A Runtime Foundation", () => {
     await expect(state.runtimeRepository.aggregateProviderUsage({ providerId: "deepseek", capability: "translation" })).resolves.toMatchObject({ requestCount: 2, successCount: 2, recordsCount: 2 })
     await expect(state.runtimeRepository.listSyncRuns("deepseek")).resolves.toHaveLength(1)
     state.native.close()
+  })
+})
+
+describe("registry-bound translation Runtime", () => {
+  it("sends to the selected provider with its model and prices, preserves successful history, and stops on invalid binding", async () => {
+    const state = await preparedState()
+    const registry = new LlmRegistryRepository(state.database)
+    const first = await registry.createProvider({ id: "fixture-first", name: "First", baseUrl: "https://translation-first.invalid/v1" })
+    const second = await registry.createProvider({ id: "fixture-second", name: "Second", baseUrl: "https://translation-second.invalid/v1" })
+    const one = await registry.createModel({ providerId: first.id, modelName: "translate-1", purpose: "chat", unitPriceIn: 2, unitPriceOut: 4, currency: "USD" })
+    const two = await registry.createModel({ providerId: second.id, modelName: "translate-2", purpose: "chat", unitPriceIn: 3, unitPriceOut: 6, currency: "USD" })
+    const bind = (modelId: string) => registry.upsertBinding({ step: "translation", modelId, updatedBy: "fixture" })
+    const secretStore = new TestSecretStore()
+    const secret = vi.spyOn(secretStore, "get").mockImplementation(async (id?: string) => id ? `fixture-key-for-${id}` : "")
+    const calls: Array<{ url: string, model: string, text: string, maxTokens: number, credential: string | null }> = []
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const payload = JSON.parse(init?.body as string)
+      const text = JSON.parse(payload.messages[1].content.split("\n")[1])
+      calls.push({ url, model: payload.model, text, maxTokens: payload.max_tokens, credential: new Headers(init?.headers).get("Authorization") })
+      return Response.json({
+        id: `fixture-result-${calls.length}`,
+        model: payload.model,
+        choices: [{ message: { role: "assistant", content: `译文 ${text}` }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 },
+      })
+    })
+    const job = getDefaultRuntimeJobs({ database: state.database, dataMode: "real", translationSecretStore: secretStore, now: () => new Date("2026-09-02T00:30:00.000Z") })
+      .find(candidate => candidate.id === "translation-sync")!
+    try {
+      await expect(job.run()).resolves.toMatchObject({ status: "skipped", errorCode: "translation_binding_missing" })
+      expect(secret).not.toHaveBeenCalled()
+      expect(calls).toHaveLength(0)
+
+      await bind(one.id)
+      await expect(job.run()).resolves.toMatchObject({ status: "success", recordsWritten: 2 })
+      expect(calls.map(call => call.text)).toEqual(["Port delay", "Ships are delayed."])
+      expect(calls.every(call => call.url === `${first.baseUrl}/chat/completions` && call.model === one.modelName
+        && call.credential === `Bearer fixture-key-for-${first.secretRef}` && call.maxTokens === 4096)).toBe(true)
+
+      await bind(two.id)
+      await expect(job.run()).resolves.toMatchObject({ status: "success", recordsWritten: 0 })
+      expect(calls).toHaveLength(2)
+      await state.shippingRepository.upsertFeedItem(feed({ summary: "Ships are moving again." }))
+      await expect(job.run()).resolves.toMatchObject({ status: "success", recordsWritten: 1 })
+      expect(calls.at(-1)).toMatchObject({
+        url: `${second.baseUrl}/chat/completions`,
+        model: two.modelName,
+        text: "Ships are moving again.",
+        credential: `Bearer fixture-key-for-${second.secretRef}`,
+      })
+      expect(state.native.prepare("SELECT provider, model, field_name FROM translation_cache WHERE status='succeeded' ORDER BY provider, field_name").all()).toEqual([
+        { provider: first.id, model: one.modelName, field_name: "summary" },
+        { provider: first.id, model: one.modelName, field_name: "title" },
+        { provider: second.id, model: two.modelName, field_name: "summary" },
+      ])
+      expect(state.native.prepare("SELECT provider_id, model, currency, estimated_cost, actual_cost FROM paid_receipt ORDER BY provider_id, request_id").all()).toEqual([
+        { provider_id: first.secretRef, model: one.modelName, currency: "USD", estimated_cost: 0.00028, actual_cost: null },
+        { provider_id: first.secretRef, model: one.modelName, currency: "USD", estimated_cost: 0.00028, actual_cost: null },
+        { provider_id: second.secretRef, model: two.modelName, currency: "USD", estimated_cost: 0.00042, actual_cost: null },
+      ])
+      await expect(state.runtimeRepository.aggregateProviderUsage({ providerId: second.secretRef, capability: "translation" })).resolves.toMatchObject({
+        requestCount: 1,
+        recordsCount: 1,
+        estimatedCost: 0.00042,
+        currency: "USD",
+      })
+
+      await registry.updateModel(two.id, { enabled: false })
+      await state.shippingRepository.upsertFeedItem(feed({ summary: "Another summary." }))
+      await expect(job.run()).resolves.toMatchObject({ status: "skipped", errorCode: "translation_model_disabled" })
+      expect(calls).toHaveLength(3)
+      expect(secret.mock.calls.map(([id]) => id)).not.toContain("deepseek")
+    } finally {
+      vi.unstubAllGlobals()
+      state.native.close()
+    }
   })
 })

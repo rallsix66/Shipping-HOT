@@ -17,7 +17,7 @@ import { type PaidBudgetCode, decidePaidBudget, paidBudgetWindow } from "#/servi
 import { SharedBudgetGateError, type SharedLlmBudgetGate, assertSharedLlmBudgetInTransaction } from "#/intel/llm/shared-budget"
 import type { PaidClaimBudgetConfig } from "#/services/shared-llm-budget-settings"
 
-export type PaidGateCode = `paid_${PaidBudgetCode}` | "paid_secret_missing" | "paid_capability_disabled" | "paid_budget_currency_mismatch" | "paid_budget_currency_mixed" | "paid_budget_currency_unknown" | "paid_budget_scope_invalid" | "paid_cancelled_before_send"
+export type PaidGateCode = `paid_${PaidBudgetCode}` | "paid_secret_missing" | "paid_capability_disabled" | "paid_budget_currency_mismatch" | "paid_budget_currency_mixed" | "paid_budget_currency_unknown" | "paid_budget_scope_invalid" | "paid_cancelled_before_send" | "paid_translation_binding_changed"
 
 /** No request was sent: budget or credential gate. */
 export class PaidGateError extends Error {
@@ -116,6 +116,8 @@ export interface PaidRequestContext {
    * Without sharedBudget: null/undefined = unconfigured = no call.
    */
   monthlyBudget: number | null | undefined
+  /** Check the sub-limit across all providers for a step that can change providers. */
+  monthlyBudgetScope?: "capability"
   currency: string
   now?: () => Date
   /** Optional deadline for the call; hitting it after sending leaves the outcome unknown. */
@@ -245,6 +247,13 @@ async function checkBudget(ctx: PaidRequestContext, req: ReceiptRequest, now: Da
   if (sharedBudget) {
     try {
       await assertSharedLlmBudgetInTransaction(ctx.db, sharedBudget, ctx.currency, req.estimatedCost, now)
+      if (monthlyBudget !== undefined && ctx.monthlyBudgetScope === "capability") {
+        await assertSharedLlmBudgetInTransaction(ctx.db, {
+          monthlyBudget,
+          currency: ctx.currency,
+          capabilities: [req.capability],
+        }, ctx.currency, req.estimatedCost, now)
+      }
     } catch (error) {
       if (error instanceof SharedBudgetGateError) throw mapSharedBudgetError(error)
       throw error
@@ -253,7 +262,7 @@ async function checkBudget(ctx: PaidRequestContext, req: ReceiptRequest, now: Da
     // inside the same BEGIN IMMEDIATE claim. Shared pool must never relax it.
     // Registry chat/embedding omit monthlyBudget (undefined) so only the pool applies.
     // Explicit null still fail-closes as unconfigured for the sub-limit.
-    if (monthlyBudget !== undefined) {
+    if (monthlyBudget !== undefined && ctx.monthlyBudgetScope !== "capability") {
       const sub = decidePaidBudget(monthlyBudget, await monthSpend(ctx.db, req, now), req.estimatedCost)
       if (sub) throw new PaidGateError(`paid_${sub}`)
     }

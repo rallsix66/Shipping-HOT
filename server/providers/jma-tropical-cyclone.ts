@@ -1,5 +1,5 @@
 import type { NormalizedTropicalCyclone } from "#/services/jma-typhoon-parse"
-import { parseJmaForecastJson, parseJmaTargetTcListStrict } from "#/services/jma-typhoon-parse"
+import { parseJmaForecastJson, parseJmaTargetTcListStrict, windCirclesForJmaPath } from "#/services/jma-typhoon-parse"
 
 export const JMA_TYPHOON_SOURCE_ID = "jma-typhoon" as const
 export const JMA_TARGET_TC_URL = "https://www.jma.go.jp/bosai/typhoon/data/targetTc.json"
@@ -26,6 +26,7 @@ export interface JmaTropicalCycloneSyncFailure {
 export async function syncJmaTropicalCyclones(
   fetcher: JmaFetcher,
   now = new Date(),
+  options: { includeWindCircles?: boolean } = {},
 ): Promise<JmaTropicalCycloneSyncResult | JmaTropicalCycloneSyncFailure> {
   const fetchedAt = now.toISOString()
   try {
@@ -103,6 +104,14 @@ export async function syncJmaTropicalCyclones(
       if (parsed) {
         parsed.category = target.category ?? parsed.category
         parsed.pathFetchedAt = fetchedAt
+        if (options.includeWindCircles) {
+          try {
+            const specifications = await fetcher(`https://www.jma.go.jp/bosai/typhoon/data/${target.tropicalCyclone}/specifications.json`)
+            if (specifications.ok) parsed.windCircles = windCirclesForJmaPath(await specifications.json(), parsed)
+          } catch {
+            // Wind circles are optional. The successfully read path still persists.
+          }
+        }
         cyclones.push(parsed)
       } else {
         failedTcIds.push(target.tropicalCyclone)

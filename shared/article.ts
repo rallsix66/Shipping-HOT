@@ -1,3 +1,5 @@
+import type { TranslationModelAttribution } from "./shipping"
+
 // Article full-text DTOs. Source identity is inherited from the existing FeedItem
 // and shippingFeedSources registry; nothing here is a second Feed/source system.
 export type ArticleCompletenessStatus =
@@ -105,6 +107,7 @@ export interface ArticleTranslationBlockView {
   type: ArticleBlockType
   text: string
   translatedText?: string
+  translationModel?: TranslationModelAttribution
   /** `original` for same-language reuse; never disguised as a model translation. */
   source: ArticleTranslationBlockSource
 }

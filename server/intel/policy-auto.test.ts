@@ -1198,3 +1198,130 @@ describe("r3-8 RC2 extract contract + safe v37 upgrade + source mapping", () => 
     native.close()
   })
 })
+
+describe("saved policy review", () => {
+  it("confirms pending status without accepting a replacement source; concurrent saves share one record", async () => {
+    const { auto, policies, native } = await setup()
+    const candidate = officialCandidate({ status: null })
+    const pending = await auto.apply(candidate, T0)
+    expect(pending).toMatchObject({ outcome: "needs_human_confirm", reason: "status_evidence_insufficient" })
+    const id = pending.pendingId!
+    await expect(auto.resolvePending(id, { action: "new", enteredBy: "审阅人" }, T0)).rejects.toMatchObject({ code: "invalid_status" })
+    expect(await policies.list({}, T0)).toEqual([])
+
+    const review = {
+      action: "new" as const,
+      status: "published" as const,
+      enteredBy: "审阅人",
+      sourceType: "media",
+      sourceUrl: "https://example.org/wrong-source",
+      fullText: "unapproved replacement",
+    }
+    const [accepted, replay] = await Promise.all([
+      auto.resolvePending(id, review, T0),
+      auto.resolvePending(id, review, T0),
+    ])
+    expect(accepted).toEqual({ status: "resolved", policyId: expect.any(String), alreadyHandled: false })
+    expect(replay).toEqual({ ...accepted, alreadyHandled: true })
+    const detail = await policies.detail(accepted.policyId!, T0)
+    expect(detail?.record).toMatchObject({
+      entryMethod: "manual",
+      sourceType: candidate.sourceType,
+      sourceUrl: candidate.sourceUrl,
+      fullText: candidate.fullText,
+      enteredBy: "审阅人",
+    })
+    expect(detail?.versions).toHaveLength(1)
+    expect(await auto.listPendingForReview()).toEqual([])
+    expect(await policies.list({}, T0)).toHaveLength(1)
+    expect((await auto.listAudit(accepted.policyId!)).map(row => row.outcome)).toEqual(["created"])
+    native.close()
+  })
+
+  it("revises an explicitly selected current version and retains the original snapshot and entry method", async () => {
+    const { auto, policies, native } = await setup()
+    const original = officialCandidate()
+    const existing = await auto.apply(original, T0)
+    const change = officialCandidate({ title: "待确认的修订", documentNumber: null, publisher: null, fullText: "修订原文" })
+    const { pendingId } = await auto.apply(change, T0)
+    await expect(auto.resolvePending(pendingId!, {
+      action: "revise",
+      policyId: existing.policyId!,
+      expectedVersionId: "stale",
+      enteredBy: "审阅人",
+    }, T0)).rejects.toMatchObject({ code: "policy_version_changed" })
+    expect(await auto.listPendingForReview()).toHaveLength(1)
+
+    const review = {
+      action: "revise" as const,
+      policyId: existing.policyId!,
+      expectedVersionId: existing.versionId!,
+      enteredBy: "审阅人",
+    }
+    const accepted = await auto.resolvePending(pendingId!, review, T0)
+    expect(accepted).toEqual({ status: "resolved", policyId: existing.policyId, alreadyHandled: false })
+    expect(await auto.resolvePending(pendingId!, review, T0)).toEqual({ ...accepted, alreadyHandled: true })
+    const detail = await policies.detail(existing.policyId!, T0)
+    expect(detail?.record).toMatchObject({
+      title: change.title,
+      currentVersionNumber: 2,
+      entryMethod: "auto",
+      documentNumber: original.documentNumber,
+      publisher: original.publisher,
+    })
+    expect(detail?.versions[1]?.snapshot).toMatchObject({
+      documentNumber: original.documentNumber,
+      publisher: original.publisher,
+    })
+    expect(detail?.versions.map(version => [version.versionNumber, version.title, version.snapshot?.fullText])).toEqual([
+      [1, original.title, original.fullText],
+      [2, change.title, change.fullText],
+    ])
+    expect(await policies.list({}, T0)).toHaveLength(1)
+    expect(await auto.listPendingForReview()).toEqual([])
+    native.close()
+  })
+
+  it("dismisses without creating a policy and does not reopen the identical saved candidate", async () => {
+    const { auto, policies, native } = await setup()
+    const notice = officialCandidate({ documentNumber: null, intelVersionId: null, contentHash: null })
+    const { pendingId } = await auto.apply(notice, T0)
+    const ignored = await auto.resolvePending(pendingId!, { action: "ignore", enteredBy: "审阅人" }, T0)
+    expect(ignored).toEqual({ status: "dismissed", policyId: null, alreadyHandled: false })
+    expect(await auto.resolvePending(pendingId!, { action: "new", enteredBy: "其他审阅人" }, T0))
+      .toEqual({ ...ignored, alreadyHandled: true })
+    expect((await auto.apply(notice, T0)).pendingId).toBe(pendingId)
+    expect(await auto.listPendingForReview()).toEqual([])
+    expect(await policies.list({}, T0)).toEqual([])
+    expect(await auto.listPending("dismissed")).toHaveLength(1)
+    native.close()
+  })
+
+  it("leaves the queue open and rolls back a policy if confirming its audit fails", async () => {
+    const { auto, policies, native } = await setup()
+    const { pendingId } = await auto.apply(officialCandidate({ documentNumber: null }), T0)
+    native.exec(`
+      CREATE TRIGGER fail_review_audit BEFORE INSERT ON policy_auto_audit
+      WHEN NEW.reason = 'human_reviewed_pending'
+      BEGIN SELECT RAISE(ABORT, 'review_audit_failed'); END;
+    `)
+    const review = { action: "new" as const, enteredBy: "审阅人" }
+    await expect(auto.resolvePending(pendingId!, review, T0)).rejects.toThrow("review_audit_failed")
+    expect(await policies.list({}, T0)).toEqual([])
+    expect(await auto.listPendingForReview()).toHaveLength(1)
+    native.exec("DROP TRIGGER fail_review_audit")
+    await expect(auto.resolvePending(pendingId!, review, T0)).resolves.toMatchObject({ status: "resolved" })
+    expect(await policies.list({}, T0)).toHaveLength(1)
+    native.close()
+  })
+
+  it("keeps confirmation pending if the stored material lacks the source-required body", async () => {
+    const { auto, policies, native } = await setup()
+    const { pendingId } = await auto.apply(officialCandidate({ documentNumber: null, contentScope: "metadata_only" }), T0)
+    const review = { action: "new" as const, enteredBy: "审阅人", fullText: "unapproved replacement" }
+    await expect(auto.resolvePending(pendingId!, review, T0)).rejects.toMatchObject({ code: "official_full_text_required" })
+    expect(await policies.list({}, T0)).toEqual([])
+    expect(await auto.listPendingForReview()).toHaveLength(1)
+    native.close()
+  })
+})

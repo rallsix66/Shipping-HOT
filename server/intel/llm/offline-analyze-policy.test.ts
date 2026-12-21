@@ -297,6 +297,7 @@ describe("runOfflineAnalyzeThenPolicy A1 orchestration", () => {
     expect(hitsAfterFirst).toBeGreaterThan(0)
     const policiesAfterFirst = await h.policies.list({}, T0)
     expect(policiesAfterFirst).toHaveLength(1)
+    expect(policiesAfterFirst[0]?.stage).toBeNull()
     const versionId = first.policy?.versionId
 
     const second = await runOfflineAnalyzeThenPolicy({ ...h.baseInput, enablePolicyAuto: true })
@@ -368,7 +369,7 @@ describe("runOfflineAnalyzeThenPolicy A1 orchestration", () => {
   it("policy write fault leaves analyze; retryPolicyApplyFromExactRun succeeds without new Provider hits", async () => {
     const h = await openHarness([
       prefilterPass,
-      extractJson(),
+      extractJson({ chainStages: ["⑤", "④", "⑤"] }),
       scoreAgree,
       scoreAgree,
     ])
@@ -416,6 +417,7 @@ describe("runOfflineAnalyzeThenPolicy A1 orchestration", () => {
       now: () => T0,
     })
     expect(retried.outcome).toBe("created")
+    expect((await h.policies.detail(retried.policyId!, T0))?.record.stage).toBe("⑤ 海关与政策、④ 目的港")
     expect(h.transportState.chatHits).toBe(hits)
     expect((await h.policies.list({}, T0))).toHaveLength(1)
   })

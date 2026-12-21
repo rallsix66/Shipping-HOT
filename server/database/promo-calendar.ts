@@ -112,12 +112,12 @@ export class PromoCalendarRepository {
   constructor(private readonly db: Database) {}
 
   async listForYear(year: number): Promise<PromoCalendarEvent[]> {
-    const rows = await this.db.prepare(`SELECT * FROM ops_calendar_event WHERE starts_at <= ? AND COALESCE(ends_at, starts_at) >= ? ORDER BY starts_at, country_code, platform, id`).all(`${year}-12-31`, `${year}-01-01`) as Row[]
+    const rows = await this.db.prepare(`SELECT * FROM ops_calendar_event WHERE category IN ('promo','promo_anchor') AND starts_at <= ? AND COALESCE(ends_at, starts_at) >= ? ORDER BY starts_at, country_code, platform, id`).all(`${year}-12-31`, `${year}-01-01`) as Row[]
     return rows.map(toEvent)
   }
 
   async get(id: string): Promise<PromoCalendarEvent | undefined> {
-    const row = await this.db.prepare("SELECT * FROM ops_calendar_event WHERE id = ?").get(id) as Row | undefined
+    const row = await this.db.prepare("SELECT * FROM ops_calendar_event WHERE id = ? AND category IN ('promo','promo_anchor')").get(id) as Row | undefined
     return row ? toEvent(row) : undefined
   }
 
@@ -129,7 +129,7 @@ export class PromoCalendarRepository {
         result.rejected++
         continue
       }
-      const existing = await this.db.prepare("SELECT * FROM ops_calendar_event WHERE id = ?").get(c.id) as Row | undefined
+      const existing = await this.db.prepare("SELECT * FROM ops_calendar_event WHERE id = ? AND category IN ('promo','promo_anchor')").get(c.id) as Row | undefined
       if (!existing) {
         await this.db.prepare(`INSERT INTO ops_calendar_event (id, country_code, title, starts_at, ends_at, category, basis_kind, basis_ref, confirmation_status, rule_id, notes, created_at, updated_at, platform, entry_kind, window_status, generation_basis, rule_year, occurrence)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL, ?, ?, ?, 'rule', ?, ?, ?, ?)`).run(c.id, c.countryCode, c.title, c.startsAt, c.endsAt, c.category, c.basisKind, c.basisRef, c.ruleId, now, now, c.platform, c.windowStatus, c.generationBasis, c.ruleYear, c.occurrence)
@@ -145,7 +145,7 @@ export class PromoCalendarRepository {
         result.unchanged++
         continue
       }
-      await this.db.prepare(`UPDATE ops_calendar_event SET title = ?, starts_at = ?, ends_at = ?, category = ?, basis_kind = ?, basis_ref = ?, window_status = ?, generation_basis = ?, updated_at = ? WHERE id = ? AND confirmation_status != 'confirmed' AND manual_edited_at IS NULL`).run(c.title, c.startsAt, c.endsAt, c.category, c.basisKind, c.basisRef, c.windowStatus, c.generationBasis, now, c.id)
+      await this.db.prepare(`UPDATE ops_calendar_event SET title = ?, starts_at = ?, ends_at = ?, category = ?, basis_kind = ?, basis_ref = ?, window_status = ?, generation_basis = ?, updated_at = ? WHERE id = ? AND category IN ('promo','promo_anchor') AND confirmation_status != 'confirmed' AND manual_edited_at IS NULL`).run(c.title, c.startsAt, c.endsAt, c.category, c.basisKind, c.basisRef, c.windowStatus, c.generationBasis, now, c.id)
       result.updated++
     }
     return result
@@ -154,7 +154,7 @@ export class PromoCalendarRepository {
   /** Explicit confirmation: matching country/platform and a concrete, applicable HTTPS evidence reference are required. */
   async confirm(input: PromoConfirmInput, now: string): Promise<PromoCalendarEvent> {
     if (typeof input.id !== "string" || !input.id) throw new PromoCalendarError("id_required", 400)
-    const row = await this.db.prepare("SELECT * FROM ops_calendar_event WHERE id = ?").get(input.id) as Row | undefined
+    const row = await this.db.prepare("SELECT * FROM ops_calendar_event WHERE id = ? AND category IN ('promo','promo_anchor')").get(input.id) as Row | undefined
     if (!row) throw new PromoCalendarError("promo_not_found", 404)
     const current = toEvent(row)
     if (current.dataIssue && current.dataIssue !== "confirmed_without_evidence") throw new PromoCalendarError(`stored_${current.dataIssue}`, 409)
@@ -173,7 +173,7 @@ export class PromoCalendarRepository {
     if (source.countries && !source.countries.includes(row.country_code as PromoCountry)) throw new PromoCalendarError("evidence_not_applicable", 422)
     if (source.ruleIds && !source.ruleIds.includes(row.rule_id as never)) throw new PromoCalendarError("evidence_not_applicable", 422)
     const note = typeof input.note === "string" && input.note.trim() ? input.note.trim().slice(0, 500) : null
-    await this.db.prepare(`UPDATE ops_calendar_event SET confirmation_status = 'confirmed', confirmation_source_id = ?, confirmation_evidence_ref = ?, confirmation_note = ?, confirmed_at = ?, updated_at = ? WHERE id = ?`).run(sourceId, url.href, note, now, now, row.id)
+    await this.db.prepare(`UPDATE ops_calendar_event SET confirmation_status = 'confirmed', confirmation_source_id = ?, confirmation_evidence_ref = ?, confirmation_note = ?, confirmed_at = ?, updated_at = ? WHERE id = ? AND category IN ('promo','promo_anchor')`).run(sourceId, url.href, note, now, now, row.id)
     return (await this.get(row.id))!
   }
 
@@ -199,7 +199,7 @@ export class PromoCalendarRepository {
     const substantive = title !== current.title || next.startsAt !== current.startsAt || next.endsAt !== current.endsAt
     if (!substantive) return current
     // A substantive edit invalidates any confirmation: status reverts to pending; old evidence columns stay as history only.
-    await this.db.prepare("UPDATE ops_calendar_event SET title = ?, starts_at = ?, ends_at = ?, manual_edited_at = ?, updated_at = ?, confirmation_status = 'pending' WHERE id = ?").run(title, next.startsAt, next.endsAt, now, now, id)
+    await this.db.prepare("UPDATE ops_calendar_event SET title = ?, starts_at = ?, ends_at = ?, manual_edited_at = ?, updated_at = ?, confirmation_status = 'pending' WHERE id = ? AND category IN ('promo','promo_anchor')").run(title, next.startsAt, next.endsAt, now, now, id)
     return (await this.get(id))!
   }
 }

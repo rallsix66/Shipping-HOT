@@ -25,7 +25,7 @@ Shipping HOT adds an intelligence pipeline (prefilter, structured extract, event
 - **Merge second opinion (plan §4.3):** when a binding for **group second opinion** on a **second** chat provider is configured, it may run for low-similarity `SAME_OCCURRENCE` candidates. **When no second chat provider is configured**, the system **must not** auto-merge those candidates: it only creates a **“疑似同一事件”** association and enqueues **manual confirmation**; both events stay visible with pending linkage until a human override.
 - **Approved defaults (2026-09-30)**: primary chat = **DeepSeek**; second-opinion chat = **Alibaba Bailian / Qwen** when configured; embeddings = **Alibaba Bailian** (plan option A). No automatic fallback between providers except explicit step binding.
 - **Budget**: extend translation monthly budget gates to all LLM calls; if budget unset/zero, **no paid calls** (R3-5). User configures budget in Settings when ready—R0 does not set amounts.
-- Translation: after R3 settings work, Feed/article translation selects models via the same binding layer; until then existing fixed DeepSeek translation boundary in `AGENTS.md` remains in force for production behavior.
+- Translation: Feed title/summary and eligible article-block work use the same `translation` binding. The fixed DeepSeek diagnostic remains historical. See [local implementation and verification](../status.md).
 
 ### 3. Provenance rule (plan §1.3)
 

@@ -1,10 +1,15 @@
 import { type H3Event, defineEventHandler, getQuery, getRouterParam, setResponseHeader, setResponseStatus } from "h3"
+import type { Database } from "db0"
 import { MANUAL_CLIP_SOURCE_ID } from "@shared/manual-clip"
+import { readManualNoticeMetadata } from "@shared/manual-notice"
 import { isSyntheticClipUrl } from "@shared/clip-build"
 import { type IntelContentScope, type IntelItemRecord, IntelRepository, type IntelSourceRecord, type IntelVersionRecord } from "#/database/intel"
+import { IntelAnalysisRepository } from "#/database/intel-analysis"
+import { PortDirectoryRepository } from "#/database/port-directory"
 import { licensedBlocks, permittedContentScope } from "#/intel/content-license"
 import { manualCatalog } from "#/intel/manual-catalog"
 import { manualPersistenceFor, privateClipScopeFor, readClipAudit } from "#/intel/manual-license"
+import { projectSavedIntelAnalysis } from "#/intel/version-analysis-read"
 
 class IntelReadError extends Error {
   constructor(readonly statusCode: number, message: string) {
@@ -56,13 +61,13 @@ function sourceDto(source: IntelSourceRecord) {
 function itemDto(item: IntelItemRecord) {
   return { id: item.id, sourceId: item.sourceId, title: item.title, publishedAt: item.publishedAt, firstSeenAt: item.firstSeenAt, lastSeenAt: item.lastSeenAt, currentVersionId: item.currentVersionId, canonicalUrl: publicUrl(item.canonicalUrl, item.sourceId) }
 }
-function scope(source: IntelSourceRecord, version: IntelVersionRecord, manualUrl?: string, action?: Record<string, unknown>): IntelContentScope {
-  if (manualUrl !== undefined) {
-    const privateScope = privateClipScopeFor(source, manualUrl, version.contentScope, action)
-    if (privateScope !== null) return privateScope
-  }
+function licensedScope(source: IntelSourceRecord, version: IntelVersionRecord, manualUrl?: string, action?: Record<string, unknown>): IntelContentScope {
   const persistence = manualUrl === undefined ? source.persistence : manualPersistenceFor(source, manualUrl, action)
   return permittedContentScope(persistence, version.contentScope)
+}
+function scope(source: IntelSourceRecord, version: IntelVersionRecord, manualUrl?: string, action?: Record<string, unknown>): IntelContentScope {
+  const privateScope = manualUrl === undefined ? null : privateClipScopeFor(source, manualUrl, version.contentScope, action)
+  return privateScope ?? licensedScope(source, version, manualUrl, action)
 }
 function versionDto(version: IntelVersionRecord, source: IntelSourceRecord, manualUrl?: string, action?: Record<string, unknown>) {
   const e = version.dateEvidence
@@ -84,11 +89,12 @@ function versionDto(version: IntelVersionRecord, source: IntelSourceRecord, manu
 }
 
 /** Read-only adapter: no initialization, runtime, provider or recovery dependency. */
-export function intelReadHandler(read: (event: H3Event, repository: IntelRepository) => Promise<unknown>) {
+export function intelReadHandler(read: (event: H3Event, repository: IntelRepository, db: Database) => Promise<unknown>) {
   return defineEventHandler(async (event) => {
     setResponseHeader(event, "Cache-Control", "no-store")
     try {
-      return await read(event, new IntelRepository(useDatabase()))
+      const db = useDatabase()
+      return await read(event, new IntelRepository(db), db)
     } catch (error) {
       const statusCode = error instanceof IntelReadError ? error.statusCode : 503
       const statusMessage = error instanceof IntelReadError ? error.message : "Intel data unavailable"
@@ -117,7 +123,7 @@ export async function readIntelItems(event: H3Event, repo: IntelRepository) {
   }))
   return page(items, limit, offset)
 }
-export async function readIntelItem(event: H3Event, repo: IntelRepository) {
+export async function readIntelItem(event: H3Event, repo: IntelRepository, db: Database) {
   const { q, limit, offset } = query(event, ["versionId"])
   const item = await repo.getItem(id(getRouterParam(event, "id")))
   if (!item) return missing("item")
@@ -132,7 +138,14 @@ export async function readIntelItem(event: H3Event, repo: IntelRepository) {
   const manualUrl = selectedManual ? item.canonicalUrl : undefined
   const permitted = selected ? scope(source, selected, manualUrl, selectedManual) : "metadata_only"
   const title = blocks.find(block => block.type === "title")?.text ?? item.title
-  const safeBlocks = permitted === "full_text" ? blocks : licensedBlocks(permitted, title, blocks.filter(block => block.type !== "title").map(block => block.text).join(""))
+  const exactBody = blocks.filter(block => block.type !== "title").map(block => block.text).join("")
+  const safeBlocks = permitted === "full_text" ? blocks : licensedBlocks(permitted, title, exactBody)
+  const evidence = selected && licensedScope(source, selected, manualUrl, selectedManual) !== "metadata_only"
+    ? licensedBlocks("excerpt", "", exactBody).find(block => block.type === "excerpt")?.text ?? null
+    : null
+  const analysis = selected
+    ? await projectSavedIntelAnalysis(await new IntelAnalysisRepository(db).listForVersion(item.id, selected.id), selected, evidence, new PortDirectoryRepository(db))
+    : null
   const manualActions = await repo.listManualActions(source.id, item.id)
   const grade = manualCatalog.find(row => row.catalogId === source.catalogId)?.grade ?? (["TH-W01", "ID-W01"].includes(source.catalogId) ? "A" : "unknown")
   const manualLabel = source.id === MANUAL_CLIP_SOURCE_ID ? "人工剪藏资料（未经独立核验，不是官方预警）" : selectedManual ? grade === "A" ? "官方通知（人工录入）" : grade === "unknown" ? "资讯（人工录入，类型未核验）" : "报道（人工录入）" : null
@@ -140,5 +153,5 @@ export async function readIntelItem(event: H3Event, repo: IntelRepository) {
     const action = await repo.getManualVersionAction(source.id, item.id, version.id)
     return versionDto(version, source, action ? item.canonicalUrl : undefined, action)
   }))
-  return { item: itemDto(item), source: sourceDto(source), manualActions: manualActions.map(({ metadata_json: _metadata, ...action }) => action), manualLabel, clip: readClipAudit(selectedManual), manualEntry: selectedManual ? { operator: selectedManual.operator, enteredAt: selectedManual.entered_at } : null, versions: page(versionRows, limit, offset), selectedVersion: selected ? { ...versionDto(selected, source, manualUrl, selectedManual), blocks: safeBlocks } : null }
+  return { item: itemDto(item), source: sourceDto(source), manualActions: manualActions.map(({ metadata_json: _metadata, ...action }) => action), manualLabel, clip: readClipAudit(selectedManual), manualEntry: selectedManual ? { operator: selectedManual.operator, enteredAt: selectedManual.entered_at } : null, versions: page(versionRows, limit, offset), selectedVersion: selected ? { ...versionDto(selected, source, manualUrl, selectedManual), blocks: safeBlocks, noticeMetadata: readManualNoticeMetadata(selectedManual), analysis } : null }
 }

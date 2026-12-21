@@ -6,6 +6,7 @@ import { createMockSnapshot } from "@shared/shipping-fixtures"
 import { FeedNoticeMetadata } from "../src/components/shipping/feed-notice-metadata"
 import { demoFocusPorts } from "../src/components/shipping/port-focus"
 import { ForecastTable, PortWeatherPanelView } from "../src/components/shipping/port-weather"
+import { TropicalCycloneWindCircles } from "../src/components/shipping/tropical-cyclone-wind-circles"
 
 vi.mock("../src/components/shipping/data", () => ({ usePortWeather: () => ({}) }))
 
@@ -25,6 +26,34 @@ function panel(state: PortWeatherPanelResponse["state"]): PortWeatherPanelRespon
 }
 
 describe("demo ports scope and weather trust", () => {
+  it("renders JMA observation and forecast at their source times without converting radii", () => {
+    const html = renderToString(TropicalCycloneWindCircles({
+      data: {
+        issuedAt: "2026-10-25T07:05:00Z",
+        rows: [
+          {
+            kind: "analysis",
+            validAt: "2026-10-25T06:00:00Z",
+            gale: [{ direction: "南西", km: 220, nm: 120 }, { direction: "北東", km: 165 }],
+            storm: [],
+          },
+          { kind: "forecast", validAt: "2026-10-26T06:00:00Z", gale: [], storm: [{ direction: "全域", nm: 0 }] },
+        ],
+      },
+    }))
+    expect(html).toContain("资料发布")
+    expect(html).toContain("实况")
+    expect(html).toContain("预报")
+    for (const at of ["2026-10-25T07:05:00Z", "2026-10-25T06:00:00Z", "2026-10-26T06:00:00Z"]) {
+      expect(html.toLowerCase()).toContain(`datetime="${at.toLowerCase()}"`)
+    }
+    expect(html).toContain("西南 220 公里 / 120 海里 · 东北 165 公里")
+    expect(html).toContain("暴风区</dt><dd>未提供</dd>")
+    expect(html).toContain("暴风警戒区</dt><dd>全域 0 海里</dd>")
+    expect(html).toContain("港口停工以公告为准")
+    expect(html).not.toMatch(/\b0 公里/)
+  })
+
   it("discloses stale historical publication without deriving expiry from the date", () => {
     const item = { ...createMockSnapshot().feedItems[0], publishedAt: "2020-01-01T00:00:00Z", publicationTimeKnown: true, stale: true }
     const html = renderToString(FeedNoticeMetadata({ item }))

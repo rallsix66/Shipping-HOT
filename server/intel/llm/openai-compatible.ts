@@ -39,6 +39,7 @@ export interface OpenAiEmbeddingResponse {
   model: string
   data: Array<{ embedding: number[], index: number }>
   usage?: { prompt_tokens?: number, total_tokens?: number }
+  validationError?: "llm_output_invalid"
 }
 
 export interface OpenAiCompatibleTransport {

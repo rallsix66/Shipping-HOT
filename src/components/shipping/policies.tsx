@@ -1,13 +1,15 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { type PolicyDetail, type PolicyListResponse, type PolicyRecordView, policyCategories, policyCountries, policyDeclaredStatuses, policyDisplayLabels, policyPlatforms, policySourceTypes, policyTimezones } from "@shared/policy"
 import { ShippingShell } from "./app"
+import { PendingPolicies } from "./policy-pending"
 import { PolicyFacts, PolicyHistory, PolicyRows } from "./policy-view"
 import { myFetch } from "~/utils"
 import "./annual-calendar.css"
 
 const positionLabels: Record<PolicyRecordView["datePosition"], string> = { future: "未来生效", in_effect: "生效期内", past_expiry: "已过失效日", undated: "生效日未定", not_applicable: "不适用自动生效", superseded: "已被替代", timezone_unconfirmed: "适用时区未确认（不自动生效）" }
 const entryStatuses = ["rumor", "draft", "published", "effective"] as const
+const emptyFilter = { country: "", platform: "", category: "", status: "", effectiveFrom: "", effectiveTo: "", q: "" }
 
 interface FormState {
   [key: string]: string | boolean
@@ -25,11 +27,13 @@ function errorCode(error: unknown): string {
 
 export function PoliciesPage() {
   const client = useQueryClient()
-  const [filter, setFilter] = useState({ country: "", platform: "", category: "", status: "", effectiveFrom: "", effectiveTo: "", q: "" })
+  const [filter, setFilter] = useState(emptyFilter)
   const [selectedId, setSelectedId] = useState("")
   const [revisionId, setRevisionId] = useState("")
   const [saving, setSaving] = useState(false)
   const formRef = useRef<HTMLDetailsElement>(null)
+  const detailRef = useRef<HTMLElement>(null)
+  const pendingDetailToFocus = useRef("")
   const [mode, setMode] = useState<"create" | "revise">("create")
   const [form, setForm] = useState<FormState>(emptyForm)
   const [message, setMessage] = useState("")
@@ -100,7 +104,21 @@ export function PoliciesPage() {
     }
   }
 
+  function showSavedPolicy(policyId: string) {
+    pendingDetailToFocus.current = policyId
+    setSelectedId(policyId)
+    setFilter(emptyFilter)
+    void client.invalidateQueries({ queryKey: ["policies"] })
+    void client.invalidateQueries({ queryKey: ["policy", policyId] })
+  }
+
   const d = !list.isError && !detail.isError && activeId ? detail.data : undefined
+  useEffect(() => {
+    if (!d || detail.isFetching || d.record.id !== pendingDetailToFocus.current) return
+    pendingDetailToFocus.current = ""
+    detailRef.current?.focus({ preventScroll: true })
+    detailRef.current?.scrollIntoView({ block: "start" })
+  }, [d, detail.isFetching])
   const text = (key: string, label: string, type = "text") => (
     <label className="annual-option" key={key}>
       {label}
@@ -157,6 +175,7 @@ export function PoliciesPage() {
           {!list.isError && list.data ? `当前时刻按各政策「适用时区」的当地日历日判断（UTC+8 参考日 ${list.data.today}）${list.data.clock === "test" ? " · 测试时钟 TEST_NOW" : " · 系统时钟"}` : list.isError ? "时钟信息读取失败" : "读取中…"}
           。只有「已发布待生效」会在生效日自动显示为已生效；传闻、征求意见、已修订、已废止不会自动生效。
         </div>
+        <PendingPolicies onSaved={showSavedPolicy} />
         <section className="annual-panel pol-filters" aria-label="筛选">
           {(["category", "country", "platform"] as const).map((key) => {
             const options: Record<string, string> = key === "country" ? policyCountries : key === "platform" ? policyPlatforms : policyCategories
@@ -184,7 +203,7 @@ export function PoliciesPage() {
             <input data-testid="filter-effectiveFrom" type="date" aria-label="生效日起" value={filter.effectiveFrom} onChange={e => setFilter(f => ({ ...f, effectiveFrom: e.target.value }))} />
             <input data-testid="filter-effectiveTo" type="date" aria-label="生效日止" value={filter.effectiveTo} onChange={e => setFilter(f => ({ ...f, effectiveTo: e.target.value }))} />
             <input data-testid="filter-q" aria-label="搜索标题、文号、发布方" placeholder="搜索标题/文号/发布方" value={filter.q} onChange={e => setFilter(f => ({ ...f, q: e.target.value }))} />
-            <button type="button" onClick={() => setFilter({ country: "", platform: "", category: "", status: "", effectiveFrom: "", effectiveTo: "", q: "" })}>重置筛选</button>
+            <button type="button" onClick={() => setFilter(emptyFilter)}>重置筛选</button>
           </div>
         </section>
         <div className="pol-cols">
@@ -200,7 +219,7 @@ export function PoliciesPage() {
             </section>
           )}
           {d && (
-            <section className="annual-panel" data-testid="policy-detail" aria-label="政策详情">
+            <section ref={detailRef} tabIndex={-1} className="annual-panel" data-testid="policy-detail" aria-label="政策详情">
               <div className="pol-detail-head">
                 <span className={`ps ${d.record.displayStatus}`}>{policyDisplayLabels[d.record.displayStatus]}</span>
                 <span className="pol-id">{d.record.id}</span>
@@ -209,7 +228,6 @@ export function PoliciesPage() {
               <PolicyFacts record={d.record} />
               {d.record.isFixture && <p className="annual-evidence-pending" data-testid="policy-fixture-label">示例（fixture）：仅用于验收，不是真实官方公告。</p>}
               <p data-testid="policy-detail-status">{`录入状态：${policyDeclaredStatuses[d.record.status]} · 当前状态：${policyDisplayLabels[d.record.displayStatus]}${d.record.autoActivated ? "（⚙ 到生效日自动）" : ""} · 发布日 ${d.record.publishedAt ?? "未填"} · 生效日 ${d.record.effectiveAt ?? "未定"}（${d.record.applicableTimezone ?? "适用时区未确认"}，当地判断日 ${d.record.localToday ?? "无"} · ${positionLabels[d.record.datePosition]}） · 失效日 ${d.record.expiresAt ?? "未填"}`}</p>
-              <p>{`来源类型：${policySourceTypes[d.record.sourceType] ?? d.record.sourceType} · 录入方式：人工 · 录入人：${d.record.enteredBy}`}</p>
               <a href={d.record.sourceUrl} target="_blank" rel="noreferrer">{`来源链接 ↗ ${d.record.sourceUrl}`}</a>
               <p>{`依据：${d.record.basisText}`}</p>
               {d.record.scopeText && <p>{`适用范围：${d.record.scopeText}`}</p>}
@@ -220,7 +238,7 @@ export function PoliciesPage() {
                   <pre style={{ whiteSpace: "pre-wrap" }}>{d.record.fullText}</pre>
                 </details>
               )}
-              <p className="pol-unopened">🤖 AI 影响分析 / 自动政策匹配未开放（R3）。此页仅保存人工政策依据，不推断风险或停工。</p>
+              <p className="pol-unopened">政策记录用于查阅政策依据，风险和停工情况需另行核实。</p>
               <PolicyHistory record={d.record} versions={d.versions} />
               <h3>变更记录</h3>
               <ul data-testid="policy-changelog">

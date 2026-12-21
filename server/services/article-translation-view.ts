@@ -1,5 +1,5 @@
 import type { ArticleBlock, ArticleCompletenessStatus, ArticleTranslationBlockView, ArticleTranslationView, ArticleTranslationViewStatus, ArticleVersion } from "@shared/article"
-import { type TranslationCachePreference, type TranslationRepository, translationLookupKey } from "#/database/translation"
+import { type TranslationCacheBatchResult, type TranslationCachePreference, type TranslationRepository, translationLookupKey } from "#/database/translation"
 import { ARTICLE_TRANSLATION_CONTRACT_VERSION, planArticleTranslation, preservesArticleBlockShape } from "#/services/article-translation-source"
 import { TranslationService, canonicalLanguage } from "#/services/translation-service"
 
@@ -29,7 +29,7 @@ export async function buildArticleTranslationView(input: {
   repository: TranslationRepository
   /** Mutable current completeness from `ArticleState`; falls back to the version row. */
   completenessStatus?: ArticleCompletenessStatus
-  preference?: TranslationCachePreference
+  preference?: TranslationCachePreference | null
 }): Promise<ArticleTranslationView> {
   const { version, blocks, targetLanguage, repository, completenessStatus, preference } = input
   const service = new TranslationService(repository, undefined, { targetLanguage, contractVersion: ARTICLE_TRANSLATION_CONTRACT_VERSION })
@@ -71,8 +71,8 @@ export async function buildArticleTranslationView(input: {
     targetLanguage: source.targetLanguage,
   }))
   const batch = lookups.length > 0
-    ? await repository.findSuccessfulBatch(lookups, preference)
-    : new Map<string, { pending: boolean, failed: boolean, cache?: { translatedText?: string, provider?: string, model?: string } }>()
+    ? await repository.findSuccessfulBatch(lookups, preference ?? undefined)
+    : new Map<string, TranslationCacheBatchResult>()
   const lookupByBlockKey = new Map(lookups.map(lookup => [lookup.fieldName, translationLookupKey(lookup)]))
 
   const blockViews: ArticleTranslationBlockView[] = []
@@ -92,12 +92,21 @@ export async function buildArticleTranslationView(input: {
     }
     const key = lookupByBlockKey.get(block.blockKey)
     const cached = key ? batch.get(key) : undefined
-    const cachedText = cached?.cache?.translatedText
-    const isHistorical = Boolean(preference && cached?.cache && (cached.cache.provider !== preference.providerId || cached.cache.model !== preference.model))
-    if (cachedText && preservesArticleBlockShape(block, cachedText)) {
+    const cache = cached?.cache
+    const cachedText = cache?.translatedText
+    const isHistorical = Boolean(preference !== undefined && cache && (cache.provider !== preference?.providerId || cache.model !== preference?.model))
+    if (cache && cachedText && preservesArticleBlockShape(block, cachedText)) {
       if (isHistorical) historical += 1
       else translated += 1
-      blockViews.push({ blockKey: block.blockKey, order: block.order, type: block.type, text: block.text, translatedText: cachedText, source: isHistorical ? "historical" : "translation" })
+      blockViews.push({
+        blockKey: block.blockKey,
+        order: block.order,
+        type: block.type,
+        text: block.text,
+        translatedText: cachedText,
+        source: isHistorical ? "historical" : "translation",
+        translationModel: { providerId: cache.provider, model: cache.model },
+      })
     } else if (cachedText) {
       // A cached string that would change the rendered structure is not shown, and
       // it is counted as `rejected` (not `failed`): no Provider call failed, the

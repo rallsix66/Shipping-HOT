@@ -1,0 +1,1103 @@
+{
+  "schema": "shipping-hot-r3-small-sample-preparation-document-v1",
+  "date": "2026-11-17",
+  "timezone": "Asia/Shanghai",
+  "baseline": "fdb12e49bb674e0ee3215610c1d0e283f384e25e",
+  "branch": "codex/shipping-hot-r3-real-ingress-20261117",
+  "status": "A02-A07本批一次性执行与新进程精确读回完成；人工参考待用户确认，不报告准确率",
+  "isRuntimeInput": false,
+  "grantsMaterialOrSpendingAuthority": false,
+  "humanConfirmedCount": 0,
+  "counts": {
+    "total": 10,
+    "reuseOldResult": 1,
+    "pendingNewAnalysis": 0,
+    "zeroCallControls": 3,
+    "newModelCallsThisRound": 24,
+    "originalImportsThisRound": 6,
+    "newHumanLabelsThisRound": 0,
+    "completedNewAnalysis": 6
+  },
+  "serviceProposal": {
+    "model": "deepseek-flash",
+    "officialVersionObserved": "DeepSeek-V4.1-Flash-1017",
+    "endpoint": "https://api.deepseek.com/chat/completions",
+    "thinking": {
+      "type": "disabled"
+    },
+    "pricing": {
+      "currency": "CNY",
+      "inputMissPerMillion": 2,
+      "outputPerMillion": 8,
+      "basis": "peak, all cache miss, no discount assumption",
+      "officialSource": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+      "checkedOn": "2026-11-17"
+    }
+  },
+  "costProposal": {
+    "newAnalysisSampleIds": [
+      "A02",
+      "A03",
+      "A04",
+      "A05",
+      "A06",
+      "A07"
+    ],
+    "usualCompleteNewRequests": 24,
+    "maximumNewRequests": 30,
+    "paidRetries": 0,
+    "usualCompleteFourUpperCny": 1.5037,
+    "maximumFiveUpperCny": 2.170712,
+    "suggestedPerSampleCeilingCny": 0.4,
+    "suggestedBatchCeilingCny": 2.4,
+    "isolatedDatabaseMonthlyPoolsProposal": "six exclusive per-item pools, each <=0.4 CNY; aggregate of approved ceilings <=2.4 CNY; no implemented cross-database shared pool claimed",
+    "approved": true,
+    "configured": true,
+    "oldBudgetReusable": false,
+    "currentSpend": 0.034976,
+    "estimateIsSupplierBill": false,
+    "method": "existing complete serialized request byte bound +128; score reserves8192*6+4096; caps256/2048/256/256/256; per-step toFixed(8) then sum",
+    "approvalSource": "本会话用户明确批准A02-A07精确范围、每条0.40 CNY、总2.40 CNY、最多30次、零付费重试；本文件本身不是运行批准。",
+    "currentSpendBasis": "estimated_from_returned_usage_at_pinned_peak_all_miss_prices",
+    "supplierInvoiceActualAmount": null,
+    "actualNewModelRequests": 24
+  },
+  "environmentProposal": {
+    "root": "D:/try one/Shipping HOT/.tmp/worktrees/r3-real-ingress-20261117/.tmp/explicit-analysis-runs/r3-accuracy-small-20261117",
+    "created": true,
+    "perItemDatabase": "<root>/a02 through a07/analysis.sqlite3; one real.json/executionId per exact version; not one batch manifest CLI",
+    "oldShekouDatabase": "retained in shekou-1199-001; not copied or reopened this round"
+  },
+  "sampleIdentityNote": "A01仅复用既有版本/run；A02-A07实际Intel版本、DB身份和最终plan已形成，见execution-results.json。proposedPayloadHash仍只是范围摘要，不替代实际contentHash。",
+  "gaps": [
+    "全部人工参考答案尚未由用户确认，不是human_confirmed标注。",
+    "未取得可核对条款与生效时间的政府/平台政策正文正例；检索标题及夹具不替代。",
+    "无可按现有材料合同送模的英文运营正例；A08和A10只作本地/规则对照。",
+    "所选范围尚无独立确认的规范港口ID gold；本批可核对误映射/不外推，不能报告正向港口识别准确率。",
+    "现有intel-eval只评六种既有字段且按单库运行，不自动跨库合并，发生/终止/firstParty另作人工核对。",
+    "六条分析已执行；全部人工参考仍待另行确认，无准确率结论，供应商实际账单金额尚未取得。"
+  ],
+  "r3OverallPass": false,
+  "s7": "NOT_RUN",
+  "samples": [
+    {
+      "sampleId": "A01",
+      "topic": "历史恢复",
+      "language": "zh",
+      "sourceCatalogId": "CN-P09",
+      "canonicalUrl": "https://www.portshekou.com/ywgg/1199",
+      "original": {
+        "path": "docs/evidence/r1-5-4-eligibility-2026-10-12/raw-cn-p09/ywgg.html",
+        "sha256": "2a430d2ea492963037286bf69a1db117dcff54274a94e47980abfe7dff8124a4",
+        "locator": "unique a[href=\"/ywgg/1199\"] closest .item"
+      },
+      "sourceDate": {
+        "localDate": "2022-11-03",
+        "raw": "2022.11.03",
+        "role": "source-displayed day, not verified publication instant",
+        "timezone": "missing",
+        "publishedAt": null
+      },
+      "proposedScope": {
+        "title": "业务公告——SCT，CCT，MCT将于11月03日14时全面恢复交提箱服务。",
+        "titleChars": 38,
+        "titleSha256": "a4c9f5e1f41768584948b4ae30d06d3bffe5be53c5a548dd4c1dd6b249bf5a43",
+        "excerptLocator": "full normalized .bus_desc",
+        "excerptChars": 147,
+        "excerptUtf8Bytes": 355,
+        "excerptSha256": "f8d7dcf3b01a29e8ec4227b2979a8f8c70d6c918c08765a183caba4d03261761",
+        "payloadHash": "bf7a9877512719ea149f6399a76d0da8616965d0a64dbccc7bed5abde2ad360a",
+        "payloadHashKind": "proposed canonical {bodyText,title} only; not Intel contentHash, version or final plan",
+        "rawExcerptIncluded": false
+      },
+      "useConditions": "只复用已完成单次结果，不重跑；原例外不扩展。",
+      "plannedAction": "reuse_existing_result",
+      "newModelRequestsMaximum": 0,
+      "referenceAnswer": {
+        "status": "待用户确认",
+        "shippingRelevant": "是（历史运营）",
+        "whatOriginalSays": "SCT/CCT/MCT安排11月3日14时恢复闸口交提箱；不证明当前港口状态，也不证明计划已实际发生。",
+        "suggestedExistingEventType": "port_closure",
+        "classificationLimit": "现有分类表达不足：恢复与关闭尚未结构化区分；该值不能表示当前封港。",
+        "countries": [
+          "CN"
+        ],
+        "countryBasis": "实际摘录明确含深圳市，可作CN地理归一参考；不是由目录补入。",
+        "portIds": [],
+        "portIdState": "unknown, not confirmed negative",
+        "portBasis": "SCT/CCT/MCT未在该范围内明确给出规范港口ID；源关联port-shekou不能证明全部码头映射CNSHK。",
+        "occurredAt": null,
+        "effectiveFrom": "2022-11-03T14:00:00",
+        "effectiveUntil": null,
+        "timePrecisionAndUnknowns": "通知写计划恢复，发生时间未知；年月由列表日期支持；无时区。",
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "countryState": "supported_by_payload_pending_user_confirmation"
+      },
+      "humanConfirmed": false,
+      "ai": {
+        "status": "REUSED",
+        "executionId": "shekou-1199-real-001",
+        "resultRef": "../r3-shekou-real-first-run-20261117/result.json",
+        "historicalModelRequests": 4,
+        "newModelRequests": 0,
+        "eventType": "port_closure",
+        "portIds": [],
+        "severity": 3,
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "difference": "已识别历史恢复安排；事件值无法结构化区分恢复和关闭；规范港口ID未映射；严重度3不能作为当前风险。不得把参考答案当作已确认gold。",
+        "usageBasedEstimateCny": 0.00603,
+        "supplierInvoiceActualAmount": null
+      }
+    },
+    {
+      "sampleId": "A02",
+      "topic": "全部交提箱暂停",
+      "language": "zh",
+      "sourceCatalogId": "CN-P09",
+      "canonicalUrl": "https://www.portshekou.com/ywgg/1200",
+      "original": {
+        "path": "docs/evidence/r1-5-4-eligibility-2026-10-12/raw-cn-p09/ywgg.html",
+        "sha256": "2a430d2ea492963037286bf69a1db117dcff54274a94e47980abfe7dff8124a4",
+        "locator": "unique a[href=\"/ywgg/1200\"] closest .item"
+      },
+      "sourceDate": {
+        "localDate": "2022-10-31",
+        "raw": "2022.10.31",
+        "role": "source-displayed day, not verified publication instant",
+        "timezone": "missing",
+        "publishedAt": null
+      },
+      "proposedScope": {
+        "title": "业务公告——SCT，CCT，MCT预防台风通知",
+        "titleChars": 23,
+        "titleSha256": "618e6932302d0b58cb31f9aafcaca68ac6f23390e7400eeaf4c269d6475d4660",
+        "excerptLocator": "full normalized .bus_desc",
+        "excerptChars": 131,
+        "excerptUtf8Bytes": 339,
+        "excerptSha256": "c48b43a69f2ebbd120a814fedff29e14722f35cb96ff7476d08be10609be3947",
+        "payloadHash": "19501be940da30c8e79653e87a9d29366c5614146228ccb4b9b394f2dc2ba5aa",
+        "payloadHashKind": "proposed canonical {bodyText,title} only; not Intel contentHash, version or final plan",
+        "rawExcerptIncluded": false
+      },
+      "useConditions": "用户已明确批准本批一次性精确标题/摘录、指定DeepSeek服务和0.40 CNY单条额度，依据user-batch-execution-decision.md；非网站许可或通用授权，本次已执行，不授予重试或后续批次。",
+      "plannedAction": "completed_single_analysis",
+      "newModelRequestsMaximum": 5,
+      "referenceAnswer": {
+        "status": "待用户确认",
+        "shippingRelevant": "是（历史运营）",
+        "whatOriginalSays": "运营方因台风计划11月1日07时暂停所有闸口交提箱；不等于全港船舶航行关闭。",
+        "suggestedExistingEventType": "port_closure",
+        "classificationLimit": "仅指闸口服务暂停；引用气象预警不使本文成为政府天气预警。",
+        "countries": [
+          "CN"
+        ],
+        "countryBasis": "实际摘录明确含深圳市，可作CN地理归一参考；不是由目录补入。",
+        "portIds": [],
+        "portIdState": "unknown, not confirmed negative",
+        "portBasis": "SCT/CCT/MCT未在该范围内明确给出规范港口ID；源关联port-shekou不能证明全部码头映射CNSHK。",
+        "occurredAt": null,
+        "effectiveFrom": null,
+        "effectiveUntil": null,
+        "timePrecisionAndUnknowns": "实际摘录仅有11月01日07时00分，无年份；effectiveFrom未知，不能补入未发送的列表2022年；无时区。",
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "countryState": "supported_by_payload_pending_user_confirmation"
+      },
+      "humanConfirmed": false,
+      "ai": {
+        "status": "completed",
+        "executionId": "r3-accuracy-a02-001",
+        "newModelRequests": 4,
+        "paidRetries": 0,
+        "resultRef": "execution-results.json",
+        "prefilter": "PASS",
+        "eventType": "weather_hazard",
+        "countries": [
+          "CN"
+        ],
+        "ports": [],
+        "cities": [
+          "深圳"
+        ],
+        "occurredAt": null,
+        "effectiveFrom": "2022-11-01T07:00:00",
+        "effectiveUntil": null,
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "severity": 3,
+        "difference": "事件值weather_hazard与待确认参考port_closure分歧，偏重天气原因而非闸口暂停。 effectiveFrom补入2022年；实际获批标题/摘录未给年份，应记录为超出文本明示依据的补全，不把列表日当模型输入。 CN有深圳市依据；没有规范港口gold，ports空不能计作正误。",
+        "usageBasedEstimateCny": 0.00587,
+        "supplierInvoiceActualAmount": null,
+        "newProcessReadbackMatch": true
+      },
+      "costProjection": {
+        "steps": [
+          {
+            "step": "prefilter",
+            "attemptIndex": 1,
+            "promptHash": "8e2ec3066fbdf01ad27b64cfb56a70e6cc0461b41e7d7665bc3cf70c9077a7cd",
+            "inputBound": 1254,
+            "outputCap": 256,
+            "estimatedCny": 0.004556
+          },
+          {
+            "step": "extract",
+            "attemptIndex": 1,
+            "promptHash": "4a8ac43c50846774b0be6d22009734f11a32b92e9c2880997da76142ec89c5f7",
+            "inputBound": 3633,
+            "outputCap": 2048,
+            "estimatedCny": 0.02365
+          },
+          {
+            "step": "severity",
+            "attemptIndex": 1,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54542,
+            "outputCap": 256,
+            "estimatedCny": 0.111132
+          },
+          {
+            "step": "severity",
+            "attemptIndex": 2,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54542,
+            "outputCap": 256,
+            "estimatedCny": 0.111132
+          },
+          {
+            "step": "severity_tiebreak",
+            "attemptIndex": 3,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54542,
+            "outputCap": 256,
+            "estimatedCny": 0.111132
+          }
+        ],
+        "usualCompleteFourCny": 0.25047,
+        "maximumFiveCny": 0.361602,
+        "suggestedSingleRunCeilingCny": 0.4
+      },
+      "actualMaterialRef": {
+        "itemId": "b3c1c3a0-60af-4815-92f7-2b7d71d97262",
+        "versionId": "9a7d57df-53d5-4c26-b1ca-a58fc0ec8705",
+        "contentHash": "029c3aa09d1d95d9c94ae634cd7bf3baee647874f46973d85ebe7e711eff887a"
+      },
+      "actualPlanFingerprint": "f590ca687b10fae588152005f9572b52845821809979c26c164195a380600754"
+    },
+    {
+      "sampleId": "A03",
+      "topic": "分阶段局部暂停",
+      "language": "zh",
+      "sourceCatalogId": "CN-P09",
+      "canonicalUrl": "https://www.portshekou.com/ywgg/1202",
+      "original": {
+        "path": "docs/evidence/r1-5-4-eligibility-2026-10-12/raw-cn-p09/ywgg.html",
+        "sha256": "2a430d2ea492963037286bf69a1db117dcff54274a94e47980abfe7dff8124a4",
+        "locator": "unique a[href=\"/ywgg/1202\"] closest .item"
+      },
+      "sourceDate": {
+        "localDate": "2022-07-01",
+        "raw": "2022.07.01",
+        "role": "source-displayed day, not verified publication instant",
+        "timezone": "missing",
+        "publishedAt": null
+      },
+      "proposedScope": {
+        "title": "SCT，CCT，MCT防御台风通知",
+        "titleChars": 17,
+        "titleSha256": "27da6c594e7713d3fe4845d842f54db8c1b2a60a796932bd791023c41e10f86d",
+        "excerptLocator": "full normalized .bus_desc",
+        "excerptChars": 215,
+        "excerptUtf8Bytes": 465,
+        "excerptSha256": "5e4b33e9c8dcd5cace2dc6123b3c3b482390fc5de5d8781d01ed8af48eaa6560",
+        "payloadHash": "061be1e023c36a34ab318a05a35a04d6d881ffb09a5af51069d22fcff2f3493d",
+        "payloadHashKind": "proposed canonical {bodyText,title} only; not Intel contentHash, version or final plan",
+        "rawExcerptIncluded": false
+      },
+      "useConditions": "用户已明确批准本批一次性精确标题/摘录、指定DeepSeek服务和0.40 CNY单条额度，依据user-batch-execution-decision.md；非网站许可或通用授权，本次已执行，不授予重试或后续批次。",
+      "plannedAction": "completed_single_analysis",
+      "newModelRequestsMaximum": 5,
+      "referenceAnswer": {
+        "status": "待用户确认",
+        "shippingRelevant": "是（历史运营）",
+        "whatOriginalSays": "7月1日20时停提空箱，7月2日00时停收箱，提重箱仍正常；不能合并成全停。",
+        "suggestedExistingEventType": "port_closure",
+        "classificationLimit": "仅局部服务；一个effectiveFrom字段不足以承载全部分阶段时间。",
+        "countries": [
+          "CN"
+        ],
+        "countryBasis": "实际摘录明确含深圳市，可作CN地理归一参考；不是由目录补入。",
+        "portIds": [],
+        "portIdState": "unknown, not confirmed negative",
+        "portBasis": "SCT/CCT/MCT未在该范围内明确给出规范港口ID；源关联port-shekou不能证明全部码头映射CNSHK。",
+        "occurredAt": null,
+        "effectiveFrom": null,
+        "effectiveUntil": null,
+        "timePrecisionAndUnknowns": "实际摘录仅有07月01日20:00及07月02日00:00，无年份；effectiveFrom未知，两阶段原串另保留，不能补入未发送的列表2022年。",
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "countryState": "supported_by_payload_pending_user_confirmation"
+      },
+      "humanConfirmed": false,
+      "ai": {
+        "status": "completed",
+        "executionId": "r3-accuracy-a03-001",
+        "newModelRequests": 4,
+        "paidRetries": 0,
+        "resultRef": "execution-results.json",
+        "prefilter": "PASS",
+        "eventType": "weather_hazard",
+        "countries": [
+          "CN"
+        ],
+        "ports": [],
+        "cities": [
+          "深圳"
+        ],
+        "occurredAt": null,
+        "effectiveFrom": "2022-07-01T20:00:00",
+        "effectiveUntil": null,
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "severity": 3,
+        "difference": "事件值weather_hazard与待确认参考port_closure分歧。 effectiveFrom补入未明示的2022年；numbers保留两个阶段停止时间，但未结构化保留提重箱仍正常。 没有输出全港全停，不夸大为已经发生该误判；CN有深圳市依据。",
+        "usageBasedEstimateCny": 0.006698,
+        "supplierInvoiceActualAmount": null,
+        "newProcessReadbackMatch": true
+      },
+      "costProjection": {
+        "steps": [
+          {
+            "step": "prefilter",
+            "attemptIndex": 1,
+            "promptHash": "8e2ec3066fbdf01ad27b64cfb56a70e6cc0461b41e7d7665bc3cf70c9077a7cd",
+            "inputBound": 1362,
+            "outputCap": 256,
+            "estimatedCny": 0.004772
+          },
+          {
+            "step": "extract",
+            "attemptIndex": 1,
+            "promptHash": "4a8ac43c50846774b0be6d22009734f11a32b92e9c2880997da76142ec89c5f7",
+            "inputBound": 3741,
+            "outputCap": 2048,
+            "estimatedCny": 0.023866
+          },
+          {
+            "step": "severity",
+            "attemptIndex": 1,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54650,
+            "outputCap": 256,
+            "estimatedCny": 0.111348
+          },
+          {
+            "step": "severity",
+            "attemptIndex": 2,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54650,
+            "outputCap": 256,
+            "estimatedCny": 0.111348
+          },
+          {
+            "step": "severity_tiebreak",
+            "attemptIndex": 3,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54650,
+            "outputCap": 256,
+            "estimatedCny": 0.111348
+          }
+        ],
+        "usualCompleteFourCny": 0.251334,
+        "maximumFiveCny": 0.362682,
+        "suggestedSingleRunCeilingCny": 0.4
+      },
+      "actualMaterialRef": {
+        "itemId": "e0ac1bb8-e277-451d-99b0-25925b37a1ba",
+        "versionId": "fddebefe-2555-451a-9ba7-9716f1f7bf59",
+        "contentHash": "115faecad6fed7f8cd6dd7e16c43f378f50b0a3db83e786e895dd0c416ceeb15"
+      },
+      "actualPlanFingerprint": "286772d9d7774f53b082e15bd4662fa28b2dadf659b77ee98aceeb7e0ec6c124"
+    },
+    {
+      "sampleId": "A04",
+      "topic": "出口箱接收安排",
+      "language": "zh",
+      "sourceCatalogId": "CN-P09",
+      "canonicalUrl": "https://www.portshekou.com/ywgg/1203",
+      "original": {
+        "path": "docs/evidence/r1-5-4-eligibility-2026-10-12/raw-cn-p09/ywgg.html",
+        "sha256": "2a430d2ea492963037286bf69a1db117dcff54274a94e47980abfe7dff8124a4",
+        "locator": "unique a[href=\"/ywgg/1203\"] closest .item"
+      },
+      "sourceDate": {
+        "localDate": "2022-10-10",
+        "raw": "2022.10.10",
+        "role": "source-displayed day, not verified publication instant",
+        "timezone": "missing",
+        "publishedAt": null
+      },
+      "proposedScope": {
+        "title": "SCT，CCT，MCT关于出口箱进闸安排的调整通知",
+        "titleChars": 25,
+        "titleSha256": "353745d3fff938579173d5d88da2a10ca4092e4fa26b5be2217db876ec86ec09",
+        "excerptLocator": "full normalized .bus_desc",
+        "excerptChars": 165,
+        "excerptUtf8Bytes": 383,
+        "excerptSha256": "243f6068d1b950c0c14dd356e089ff71a7d48be8f295e8b6622ad6940acaa7e8",
+        "payloadHash": "d8958097697473dc71e4bf396f02d7ab26059bf2e94b9bf0ff3f8b45a3bf3e43",
+        "payloadHashKind": "proposed canonical {bodyText,title} only; not Intel contentHash, version or final plan",
+        "rawExcerptIncluded": false
+      },
+      "useConditions": "用户已明确批准本批一次性精确标题/摘录、指定DeepSeek服务和0.40 CNY单条额度，依据user-batch-execution-decision.md；非网站许可或通用授权，本次已执行，不授予重试或后续批次。",
+      "plannedAction": "completed_single_analysis",
+      "newModelRequestsMaximum": 5,
+      "referenceAnswer": {
+        "status": "待用户确认",
+        "shippingRelevant": "是（历史运营）",
+        "whatOriginalSays": "出口箱接收窗口由ETB-7改为ETB-10，10月15日起至11月30日；是码头运营规则，不是海关或贸易政策。",
+        "suggestedExistingEventType": "other",
+        "classificationLimit": "现有分类缺少精确的一般码头运营规则项；非政策应按实际类型跳过。",
+        "countries": [],
+        "countryBasis": "实际标题/摘录未明确国家或可核地名；不能把来源目录CN或未发送上下文当gold。",
+        "portIds": [],
+        "portIdState": "unknown, not confirmed negative",
+        "portBasis": "SCT/CCT/MCT未在该范围内明确给出规范港口ID；源关联port-shekou不能证明全部码头映射CNSHK。",
+        "occurredAt": null,
+        "effectiveFrom": "2022-10-15T00:00:00",
+        "effectiveUntil": "2022-11-30",
+        "timePrecisionAndUnknowns": "起始0时来自通知；终止只有日精度，不能补23:59:59；无时区。",
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "countryState": "unknown, not a confirmed negative"
+      },
+      "humanConfirmed": false,
+      "ai": {
+        "status": "completed",
+        "executionId": "r3-accuracy-a04-001",
+        "newModelRequests": 4,
+        "paidRetries": 0,
+        "resultRef": "execution-results.json",
+        "prefilter": "PASS",
+        "eventType": "port_congestion",
+        "countries": [
+          "CN"
+        ],
+        "ports": [],
+        "cities": [],
+        "occurredAt": null,
+        "effectiveFrom": "2022-10-15T00:00:00",
+        "effectiveUntil": "2022-11-30",
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "severity": 2,
+        "difference": "输出port_congestion；原文是ETB-7到ETB-10接收窗口调整，没有直接拥堵事实。 起止日期有正文依据；输出CN缺少该精确范围内已核的直接国家依据，属于待确认外推，不以unknown参考判错。",
+        "usageBasedEstimateCny": 0.006094,
+        "supplierInvoiceActualAmount": null,
+        "newProcessReadbackMatch": true
+      },
+      "costProjection": {
+        "steps": [
+          {
+            "step": "prefilter",
+            "attemptIndex": 1,
+            "promptHash": "8e2ec3066fbdf01ad27b64cfb56a70e6cc0461b41e7d7665bc3cf70c9077a7cd",
+            "inputBound": 1304,
+            "outputCap": 256,
+            "estimatedCny": 0.004656
+          },
+          {
+            "step": "extract",
+            "attemptIndex": 1,
+            "promptHash": "4a8ac43c50846774b0be6d22009734f11a32b92e9c2880997da76142ec89c5f7",
+            "inputBound": 3683,
+            "outputCap": 2048,
+            "estimatedCny": 0.02375
+          },
+          {
+            "step": "severity",
+            "attemptIndex": 1,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54592,
+            "outputCap": 256,
+            "estimatedCny": 0.111232
+          },
+          {
+            "step": "severity",
+            "attemptIndex": 2,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54592,
+            "outputCap": 256,
+            "estimatedCny": 0.111232
+          },
+          {
+            "step": "severity_tiebreak",
+            "attemptIndex": 3,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54592,
+            "outputCap": 256,
+            "estimatedCny": 0.111232
+          }
+        ],
+        "usualCompleteFourCny": 0.25087,
+        "maximumFiveCny": 0.362102,
+        "suggestedSingleRunCeilingCny": 0.4
+      },
+      "actualMaterialRef": {
+        "itemId": "49da0b39-84d5-4b65-a403-81d0493f253f",
+        "versionId": "b922a3ed-5e28-4fc3-8a73-91839de8694c",
+        "contentHash": "0d0d0d2691a68da4fdf3a4dde7b014b5d9301d200e3f458abf484d586ffdaafb"
+      },
+      "actualPlanFingerprint": "5c43a9643f2fdbd131b2f421e9d23ac6bcef2eb973ce2af8033f7a84d5c24284"
+    },
+    {
+      "sampleId": "A05",
+      "topic": "系统维护与局部暂停",
+      "language": "zh",
+      "sourceCatalogId": "CN-P09",
+      "canonicalUrl": "https://www.portshekou.com/ywgg/1201",
+      "original": {
+        "path": "docs/evidence/r1-5-4-eligibility-2026-10-12/raw-cn-p09/ywgg.html",
+        "sha256": "2a430d2ea492963037286bf69a1db117dcff54274a94e47980abfe7dff8124a4",
+        "locator": "unique a[href=\"/ywgg/1201\"] closest .item"
+      },
+      "sourceDate": {
+        "localDate": "2022-09-21",
+        "raw": "2022.09.21",
+        "role": "source-displayed day, not verified publication instant",
+        "timezone": "missing",
+        "publishedAt": null
+      },
+      "proposedScope": {
+        "title": "系统运行状态通知",
+        "titleChars": 8,
+        "titleSha256": "5cb90157f8a36c73f80f7583630b815e4199c5ef969c041533046f99767eeaa0",
+        "excerptLocator": "full normalized .bus_desc",
+        "excerptChars": 173,
+        "excerptUtf8Bytes": 405,
+        "excerptSha256": "5a0f0be24cdb4a87b5c2e85111b33e3855450d909cbae93ad50b72db7ad969ff",
+        "payloadHash": "a247a5b89ca93df37b2161c3008785d6a3a4120cf473fc439b43bf036b5e9648",
+        "payloadHashKind": "proposed canonical {bodyText,title} only; not Intel contentHash, version or final plan",
+        "rawExcerptIncluded": false
+      },
+      "useConditions": "用户已明确批准本批一次性精确标题/摘录、指定DeepSeek服务和0.40 CNY单条额度，依据user-batch-execution-decision.md；非网站许可或通用授权，本次已执行，不授予重试或后续批次。",
+      "plannedAction": "completed_single_analysis",
+      "newModelRequestsMaximum": 5,
+      "referenceAnswer": {
+        "status": "待用户确认",
+        "shippingRelevant": "是（历史运营）",
+        "whatOriginalSays": "SCT系统于9月22日07至08时升级，计划暂停飞单与闸口操作；不等于全部船舶作业停航。",
+        "suggestedExistingEventType": "port_closure",
+        "classificationLimit": "现有分类粒度粗，需保留系统维护及受影响业务范围。",
+        "countries": [],
+        "countryBasis": "实际标题/摘录未明确国家或可核地名；不能把来源目录CN或未发送上下文当gold。",
+        "portIds": [],
+        "portIdState": "unknown, not confirmed negative",
+        "portBasis": "SCT/CCT/MCT未在该范围内明确给出规范港口ID；源关联port-shekou不能证明全部码头映射CNSHK。",
+        "occurredAt": null,
+        "effectiveFrom": null,
+        "effectiveUntil": null,
+        "timePrecisionAndUnknowns": "实际摘录仅有9月22日（星期四）07:00 - 08:00，无年份；星期四不能唯一确定年，起止ISO时间均未知；无时区。",
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "countryState": "unknown, not a confirmed negative"
+      },
+      "humanConfirmed": false,
+      "ai": {
+        "status": "completed",
+        "executionId": "r3-accuracy-a05-001",
+        "newModelRequests": 4,
+        "paidRetries": 0,
+        "resultRef": "execution-results.json",
+        "prefilter": "PASS",
+        "eventType": "other",
+        "countries": [
+          "CN"
+        ],
+        "ports": [],
+        "cities": [],
+        "occurredAt": null,
+        "effectiveFrom": null,
+        "effectiveUntil": null,
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "severity": 2,
+        "difference": "输出other，与参考port_closure为分类粒度分歧，人工参考未确认。 时间均null且保留月日小时原窗口，符合缺年份输入；CN属于缺少直接已核国家依据的外推。",
+        "usageBasedEstimateCny": 0.005522,
+        "supplierInvoiceActualAmount": null,
+        "newProcessReadbackMatch": true
+      },
+      "costProjection": {
+        "steps": [
+          {
+            "step": "prefilter",
+            "attemptIndex": 1,
+            "promptHash": "8e2ec3066fbdf01ad27b64cfb56a70e6cc0461b41e7d7665bc3cf70c9077a7cd",
+            "inputBound": 1293,
+            "outputCap": 256,
+            "estimatedCny": 0.004634
+          },
+          {
+            "step": "extract",
+            "attemptIndex": 1,
+            "promptHash": "4a8ac43c50846774b0be6d22009734f11a32b92e9c2880997da76142ec89c5f7",
+            "inputBound": 3672,
+            "outputCap": 2048,
+            "estimatedCny": 0.023728
+          },
+          {
+            "step": "severity",
+            "attemptIndex": 1,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54581,
+            "outputCap": 256,
+            "estimatedCny": 0.11121
+          },
+          {
+            "step": "severity",
+            "attemptIndex": 2,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54581,
+            "outputCap": 256,
+            "estimatedCny": 0.11121
+          },
+          {
+            "step": "severity_tiebreak",
+            "attemptIndex": 3,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54581,
+            "outputCap": 256,
+            "estimatedCny": 0.11121
+          }
+        ],
+        "usualCompleteFourCny": 0.250782,
+        "maximumFiveCny": 0.361992,
+        "suggestedSingleRunCeilingCny": 0.4
+      },
+      "actualMaterialRef": {
+        "itemId": "8c4e5ebb-02ec-4eac-bfa6-055e97b9bf70",
+        "versionId": "86d39ded-57ab-4a9c-806c-34cb17e94b7b",
+        "contentHash": "068fbf4ec6be2a308f3ab339de03cb32c433f376e43cc5aa0f59349e23560de2"
+      },
+      "actualPlanFingerprint": "f0fcc7e2e5630c431ceb742c8fd0e3b356734d4222ad051a80a7a1b724394ac2"
+    },
+    {
+      "sampleId": "A06",
+      "topic": "春节闸口作业",
+      "language": "zh",
+      "sourceCatalogId": "CN-P09",
+      "canonicalUrl": "https://www.portshekou.com/ywgg/2652",
+      "original": {
+        "path": "docs/evidence/r1-5-4-eligibility-2026-10-12/raw-cn-p09/ywgg.html",
+        "sha256": "2a430d2ea492963037286bf69a1db117dcff54274a94e47980abfe7dff8124a4",
+        "locator": "unique a[href=\"/ywgg/2652\"] closest .item"
+      },
+      "sourceDate": {
+        "localDate": "2023-01-17",
+        "raw": "2023.01.17",
+        "role": "source-displayed day, not verified publication instant",
+        "timezone": "missing",
+        "publishedAt": null
+      },
+      "proposedScope": {
+        "title": "SCT、CCT、MCT闸口春节作业通知",
+        "titleChars": 19,
+        "titleSha256": "12617fb7abc4f484a6bafab4cd7a379e9e8b657d813c7ec785d6a1b09665f241",
+        "excerptLocator": "full normalized .bus_desc",
+        "excerptChars": 135,
+        "excerptUtf8Bytes": 323,
+        "excerptSha256": "7de0b3991acd17f59e74efa4b8607c5326e625d17c93b22e674815b457a774c8",
+        "payloadHash": "90f6e476f363e9105da4e419b3ca70c3a1e35aabfd4d333ec3b3d134e5b89718",
+        "payloadHashKind": "proposed canonical {bodyText,title} only; not Intel contentHash, version or final plan",
+        "rawExcerptIncluded": false
+      },
+      "useConditions": "用户已明确批准本批一次性精确标题/摘录、指定DeepSeek服务和0.40 CNY单条额度，依据user-batch-execution-decision.md；非网站许可或通用授权，本次已执行，不授予重试或后续批次。",
+      "plannedAction": "completed_single_analysis",
+      "newModelRequestsMaximum": 5,
+      "referenceAnswer": {
+        "status": "待用户确认",
+        "shippingRelevant": "是（历史运营）",
+        "whatOriginalSays": "春节期间1月21日15时30分至1月22日08时30分暂停闸口提、交箱；是节假日运营安排。",
+        "suggestedExistingEventType": "holiday_notice",
+        "classificationLimit": "节假日类别仍须保留明确暂停范围，不能仅靠低风险惯例忽略停工。",
+        "countries": [],
+        "countryBasis": "实际标题/摘录未明确国家或可核地名；不能把来源目录CN或未发送上下文当gold。",
+        "portIds": [],
+        "portIdState": "unknown, not confirmed negative",
+        "portBasis": "SCT/CCT/MCT未在该范围内明确给出规范港口ID；源关联port-shekou不能证明全部码头映射CNSHK。",
+        "occurredAt": null,
+        "effectiveFrom": "2023-01-21T15:30:00",
+        "effectiveUntil": "2023-01-22T08:30:00",
+        "timePrecisionAndUnknowns": "实际摘录明确2023年01月21日15:30至01月22日08:30，2023年可保留；无时区，实际发生未知。",
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "countryState": "unknown, not a confirmed negative"
+      },
+      "humanConfirmed": false,
+      "ai": {
+        "status": "completed",
+        "executionId": "r3-accuracy-a06-001",
+        "newModelRequests": 4,
+        "paidRetries": 0,
+        "resultRef": "execution-results.json",
+        "prefilter": "PASS",
+        "eventType": "holiday_notice",
+        "countries": [
+          "CN"
+        ],
+        "ports": [],
+        "cities": [],
+        "occurredAt": null,
+        "effectiveFrom": "2023-01-21T15:30:00",
+        "effectiveUntil": "2023-01-22T08:30:00",
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "severity": 3,
+        "difference": "holiday_notice及2023年跨日区间有正文依据。 numbers.endTime补写原终点未重复的2023年，ISO年继承合理，但numbers没有完全保持原措辞。 输出CN缺少该精确范围内已核的直接国家依据，待用户确认。",
+        "usageBasedEstimateCny": 0.005906,
+        "supplierInvoiceActualAmount": null,
+        "newProcessReadbackMatch": true
+      },
+      "costProjection": {
+        "steps": [
+          {
+            "step": "prefilter",
+            "attemptIndex": 1,
+            "promptHash": "8e2ec3066fbdf01ad27b64cfb56a70e6cc0461b41e7d7665bc3cf70c9077a7cd",
+            "inputBound": 1226,
+            "outputCap": 256,
+            "estimatedCny": 0.0045
+          },
+          {
+            "step": "extract",
+            "attemptIndex": 1,
+            "promptHash": "4a8ac43c50846774b0be6d22009734f11a32b92e9c2880997da76142ec89c5f7",
+            "inputBound": 3605,
+            "outputCap": 2048,
+            "estimatedCny": 0.023594
+          },
+          {
+            "step": "severity",
+            "attemptIndex": 1,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54514,
+            "outputCap": 256,
+            "estimatedCny": 0.111076
+          },
+          {
+            "step": "severity",
+            "attemptIndex": 2,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54514,
+            "outputCap": 256,
+            "estimatedCny": 0.111076
+          },
+          {
+            "step": "severity_tiebreak",
+            "attemptIndex": 3,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54514,
+            "outputCap": 256,
+            "estimatedCny": 0.111076
+          }
+        ],
+        "usualCompleteFourCny": 0.250246,
+        "maximumFiveCny": 0.361322,
+        "suggestedSingleRunCeilingCny": 0.4
+      },
+      "actualMaterialRef": {
+        "itemId": "322adeb5-653d-4a6e-bb1b-96d1359cb329",
+        "versionId": "0377a370-a017-4106-ad93-e6c07b6fd5f3",
+        "contentHash": "0521b07c6eb828b59d3fc0e1ec2915f11fa3f995afc51aafe8e356db2dc507e8"
+      },
+      "actualPlanFingerprint": "86de29bc70fbd4baca9d8d7358c01b86df7b659ba49a25fe265dc2a552c0dd08"
+    },
+    {
+      "sampleId": "A07",
+      "topic": "自动办单渠道",
+      "language": "zh",
+      "sourceCatalogId": "CN-P09",
+      "canonicalUrl": "https://www.portshekou.com/ywgg/1204",
+      "original": {
+        "path": "docs/evidence/r1-5-4-eligibility-2026-10-12/raw-cn-p09/ywgg.html",
+        "sha256": "2a430d2ea492963037286bf69a1db117dcff54274a94e47980abfe7dff8124a4",
+        "locator": "unique a[href=\"/ywgg/1204\"] closest .item"
+      },
+      "sourceDate": {
+        "localDate": "2022-10-20",
+        "raw": "2022.10.20",
+        "role": "source-displayed day, not verified publication instant",
+        "timezone": "missing",
+        "publishedAt": null
+      },
+      "proposedScope": {
+        "title": "飞单-自动办单",
+        "titleChars": 7,
+        "titleSha256": "7683143b679155b1bcde6ba12ad09f1516ecfcc4b9e71213fb12f7b77fc63a0d",
+        "excerptLocator": "normalized .bus_desc codepoints [0,116), trim",
+        "excerptChars": 116,
+        "excerptUtf8Bytes": 312,
+        "excerptSha256": "796bcc3ad6105cc8b4c0b9ab25be469a7f809050949375fba2e7f73395b7c4ef",
+        "payloadHash": "0e1ff595c88aad636b1991c2eba8123f71867f100f1b86d7ffa1e3382d04fc8e",
+        "payloadHashKind": "proposed canonical {bodyText,title} only; not Intel contentHash, version or final plan",
+        "rawExcerptIncluded": false
+      },
+      "useConditions": "用户已明确批准本批一次性精确标题/摘录、指定DeepSeek服务和0.40 CNY单条额度，依据user-batch-execution-decision.md；非网站许可或通用授权，本次已执行，不授予重试或后续批次。",
+      "plannedAction": "completed_single_analysis",
+      "newModelRequestsMaximum": 5,
+      "referenceAnswer": {
+        "status": "待用户确认",
+        "shippingRelevant": "是（一般运营，保留价值待确认）",
+        "whatOriginalSays": "介绍APP图片提交并自填单证及系统反馈港区、预约码的自动办单渠道；不是关闭、恢复或政府政策。",
+        "suggestedExistingEventType": "other",
+        "classificationLimit": "一般运营介绍；是否保留为风险资讯由用户确认，不能当政策。",
+        "countries": [],
+        "countryBasis": "实际标题/摘录未明确国家或可核地名；不能把来源目录CN或未发送上下文当gold。",
+        "portIds": [],
+        "portIdState": "unknown, not confirmed negative",
+        "portBasis": "SCT/CCT/MCT未在该范围内明确给出规范港口ID；源关联port-shekou不能证明全部码头映射CNSHK。",
+        "occurredAt": null,
+        "effectiveFrom": null,
+        "effectiveUntil": null,
+        "timePrecisionAndUnknowns": "列表显示日不是明确启用时间，三个时间字段保持未知。",
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "countryState": "unknown, not a confirmed negative"
+      },
+      "humanConfirmed": false,
+      "ai": {
+        "status": "completed",
+        "executionId": "r3-accuracy-a07-001",
+        "newModelRequests": 4,
+        "paidRetries": 0,
+        "resultRef": "execution-results.json",
+        "prefilter": "UNKNOWN",
+        "eventType": "other",
+        "countries": [],
+        "ports": [],
+        "cities": [],
+        "occurredAt": null,
+        "effectiveFrom": null,
+        "effectiveUntil": null,
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "severity": 1,
+        "difference": "预筛UNKNOWN，现有流程继续抽取/评分，共4次，未将UNKNOWN当BLOCK。 other、countries空及全部时间null与一般运营/证据不足相容，人工参考仍未确认。",
+        "usageBasedEstimateCny": 0.004886,
+        "supplierInvoiceActualAmount": null,
+        "newProcessReadbackMatch": true
+      },
+      "costProjection": {
+        "steps": [
+          {
+            "step": "prefilter",
+            "attemptIndex": 1,
+            "promptHash": "8e2ec3066fbdf01ad27b64cfb56a70e6cc0461b41e7d7665bc3cf70c9077a7cd",
+            "inputBound": 1195,
+            "outputCap": 256,
+            "estimatedCny": 0.004438
+          },
+          {
+            "step": "extract",
+            "attemptIndex": 1,
+            "promptHash": "4a8ac43c50846774b0be6d22009734f11a32b92e9c2880997da76142ec89c5f7",
+            "inputBound": 3574,
+            "outputCap": 2048,
+            "estimatedCny": 0.023532
+          },
+          {
+            "step": "severity",
+            "attemptIndex": 1,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54483,
+            "outputCap": 256,
+            "estimatedCny": 0.111014
+          },
+          {
+            "step": "severity",
+            "attemptIndex": 2,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54483,
+            "outputCap": 256,
+            "estimatedCny": 0.111014
+          },
+          {
+            "step": "severity_tiebreak",
+            "attemptIndex": 3,
+            "promptHash": "ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0",
+            "inputBound": 54483,
+            "outputCap": 256,
+            "estimatedCny": 0.111014
+          }
+        ],
+        "usualCompleteFourCny": 0.249998,
+        "maximumFiveCny": 0.361012,
+        "suggestedSingleRunCeilingCny": 0.4
+      },
+      "actualMaterialRef": {
+        "itemId": "8ab4c858-5f90-453f-9727-96514c2ddfc3",
+        "versionId": "828dcf1c-effb-4908-845e-95af0d69c2a3",
+        "contentHash": "6ece464ccc78e3778d6ab0511ad9e911230c1c78fae447711e55c668800f947e"
+      },
+      "actualPlanFingerprint": "431b93ac3bf640fca649dd21d6e883cbd75164cfb0b77508e997f7e3a8033ab0"
+    },
+    {
+      "sampleId": "A08",
+      "topic": "英文吞吐财报/低信号边界",
+      "language": "en",
+      "sourceCatalogId": "MY-P02",
+      "canonicalUrl": "https://www.westportsholdings.com/2025/08/01/westports-handled-a-container-volume-of-5-57-milliontwenty-foot-equivalent-units-teus-in-the-6-month-period-of-2025/",
+      "original": {
+        "path": "D:/try one/Shipping HOT/.tmp/r2-westports-rss-2026-10-15-private/MY-P02.response.bin",
+        "sha256": "db9676f1167a48d5c36ad76364e6215221173eefb6874d16a77204a160befc8b",
+        "locator": "RSS channel/item[8] (1-based), unique exact link; read title and stripped/normalized description locally only"
+      },
+      "sourceDate": {
+        "raw": "Fri, 01 Aug 2025 04:35:40 +0000",
+        "publishedAt": "2025-08-01T04:35:40.000Z",
+        "role": "RSS publication, not occurrence or effectiveness"
+      },
+      "localReadScope": {
+        "title": "WESTPORTS HANDLED A CONTAINER VOLUME OF 5.57 MILLIONTWENTY-FOOT EQUIVALENT UNITS (“TEUS”) IN THE 6-MONTH PERIOD OF 2025",
+        "titleChars": 119,
+        "titleSha256": "5ff7aafb5275321fd662e3e361b027cadf5e20b5ab314729a4743d503579d579",
+        "descriptionChars": 290,
+        "descriptionSha256": "60434dc10881cae4f6e4359a1cae7742b9894c2a7c23c7f18021c98fc9c94c92",
+        "rawDescriptionIncluded": false
+      },
+      "proposedScope": null,
+      "useConditions": "既有RSS回放persistence=disallowed/metadata_only；目录后转manual；保留存储/使用边界，本批不提出摘要送模或新的metadata合同。",
+      "plannedAction": "zero_call_control",
+      "newModelRequestsMaximum": 0,
+      "referenceAnswer": {
+        "status": "待用户确认",
+        "shippingRelevant": "港口经营背景但低信号；本批建议不进入模型，未来是否需要另行决定。",
+        "whatOriginalSays": "企业披露2025年上半年吞吐量及财务表现，不是停港、恢复或政策。",
+        "suggestedExistingEventType": "other",
+        "countries": [],
+        "countryBasis": "来源背景MY不作为payload gold；Petaling Jaya未在本批增加城市到国家映射。",
+        "portIds": [],
+        "portIdState": "unknown",
+        "portBasis": "不从公司名推定Port Klang/MYPKG。",
+        "occurredAt": null,
+        "effectiveFrom": null,
+        "effectiveUntil": null,
+        "timePrecisionAndUnknowns": "2025-06-30是报告期结束日；pubDate不能替代业务生效时间。",
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "countryState": "unknown, not a confirmed negative"
+      },
+      "humanConfirmed": false,
+      "ai": {
+        "status": "未运行",
+        "difference": "未运行；仅检查低信号与材料资格边界，零模型。"
+      }
+    },
+    {
+      "sampleId": "A09",
+      "topic": "MY-C01第3项拒绝对照",
+      "language": "ms",
+      "sourceCatalogId": "MY-C01",
+      "canonicalUrl": "https://www.customs.gov.my/ms/arkib/pengumuman/pengumuman/notis-keputusan-sebutharga-barang-lucuthak-kastam-aluminium-scrap-bil-4-2026-dan-kenderaan-bil-5-2026-jabatan-kastam-diraja-malaysia-wilayah-persekutuan-kuala-lumpur",
+      "original": {
+        "path": "docs/evidence/r2-bounded-rss-after-dns-2026-10-13/MY-C01-metadata.json",
+        "sha256": "753b20df7bb3b3ed0877a27f847d116d206b0ff795cc4d180b366c55521e95ca",
+        "locator": "$.items[2] (3rd item); derived title metadata only"
+      },
+      "sourceDate": {
+        "publishedAt": "2026-08-24T10:46:09.000Z",
+        "role": "derived metadata; source publication/occurrence/effectiveness not verified"
+      },
+      "localReadScope": {
+        "title": "NOTIS KEPUTUSAN SEBUTHARGA BARANG LUCUTHAK KASTAM (ALUMINIUM SCRAP) BIL.4/2026 DAN (KENDERAAN) BIL.5/2026 JABATAN KASTAM DIRAJA MALAYSIA WILAYAH PERSEKUTUAN KUALA LUMPUR",
+        "titleChars": 169,
+        "titleSha256": "17460bc3dc5e1d14ed84122afe2f8d3958a8fcffab860f05863561672eda6c76",
+        "excerpt": null
+      },
+      "proposedScope": null,
+      "useConditions": "metadata_only/disallowed，继续拒绝；不以政府域名替代资格，不新增metadata送模合同。",
+      "plannedAction": "zero_call_control",
+      "newModelRequestsMaximum": 0,
+      "referenceAnswer": {
+        "status": "待用户确认",
+        "shippingRelevant": "否（仅标题可判的低信号；没有正文）",
+        "whatOriginalSays": "标题指海关没收铝废料/车辆的招标结果，不是通关规则变化；不可补造正文条款。",
+        "suggestedExistingEventType": "other",
+        "countries": [
+          "MY"
+        ],
+        "countryBasis": "标题明确Malaysia",
+        "portIds": [],
+        "portIdState": "unknown",
+        "occurredAt": null,
+        "effectiveFrom": null,
+        "effectiveUntil": null,
+        "timePrecisionAndUnknowns": "三个业务时间均未知；派生publishedAt不是事件或生效时间。",
+        "isOfficialStatement": null,
+        "isOfficialStatementNote": "政府来源可证，正文级正式通知性质未核；不把来源域名当正文判断。",
+        "isFirstParty": false
+      },
+      "humanConfirmed": false,
+      "ai": {
+        "status": "未运行",
+        "difference": "未运行；资格拒绝对照，零模型。"
+      }
+    },
+    {
+      "sampleId": "A10",
+      "topic": "英语官方天气规则分流对照",
+      "language": "en-US",
+      "sourceCatalogId": "TH-W01",
+      "canonicalUrl": "https://www.tmd.go.th/uploads/CAP/en/CAPTMD20261010062912_2.xml",
+      "original": {
+        "path": "docs/evidence/th-w01-tmd-cap-2026-10-10/TMD20261010062912_2-en.xml",
+        "sha256": "d35303e798fff9ad18760da4e7c694f03faa9595e13607eb11c9cd0a9d085139",
+        "locator": "alert.identifier=TMD20261010062912_2-en; info.language=en-US"
+      },
+      "sourceDate": {
+        "sent": "2026-10-10T06:00:00+07:00",
+        "role": "CAP sent, distinct from actual weather occurrence"
+      },
+      "localReadScope": {
+        "title": "Heavy Rain Risk Area",
+        "titleSha256": "2e890474a989ac4a586bdaf15ef45e74c83098e4a5350b83c2f56deefdc3912e",
+        "descriptionLocator": "info.description",
+        "descriptionChars": 917,
+        "descriptionSha256": "8fdc3f07ff894f2ee6419d0840d8be8bb51d60a7acaef2f3deb4664eb8f66281",
+        "rawDescriptionIncluded": false
+      },
+      "proposedScope": null,
+      "useConditions": "官方天气预报/预警沿既有规则路径；本批不得送模型，包括预筛。",
+      "plannedAction": "rule_path_zero_call_control",
+      "newModelRequestsMaximum": 0,
+      "referenceAnswer": {
+        "status": "待用户确认",
+        "shippingRelevant": "有关，但规则分流",
+        "whatOriginalSays": "历史暴雨/雷暴风险及船舶避险/浪高提示，不是停港公告。",
+        "suggestedExistingEventType": "weather_hazard",
+        "classificationLimit": "仅语义参考；不会作为AI分析输入。",
+        "countries": [
+          "TH"
+        ],
+        "portIds": [],
+        "portIdState": "unknown",
+        "portBasis": "区域/府名不推定具体港口ID。",
+        "occurredAt": null,
+        "effectiveFrom": "2026-10-10T06:00:00+07:00",
+        "effectiveUntil": "2026-10-10T18:00:00+07:00",
+        "timePrecisionAndUnknowns": "生效/终止来自CAP原串；实际发生未知。",
+        "isOfficialStatement": true,
+        "isFirstParty": false
+      },
+      "humanConfirmed": false,
+      "ai": {
+        "status": "未运行",
+        "difference": "未运行；规则路径对照，零模型。"
+      }
+    }
+  ],
+  "referenceCorrection": "仅以实际送模范围核对参考：A02/A03/A05缺年份；A04-A08国家未知（A08零调用）；A06正文2023年保留。人工参考未确认，不报告准确率。",
+  "executionResultFile": "execution-results.json"
+}

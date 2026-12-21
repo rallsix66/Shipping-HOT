@@ -115,6 +115,7 @@ function toSummary(
     current: cyclone.current,
     trackHistory: cyclone.trackHistory,
     forecast: cyclone.forecast,
+    windCircles: cyclone.windCircles,
     summaryZh: cycloneSummaryZh(cyclone, nowMs),
   }
 }

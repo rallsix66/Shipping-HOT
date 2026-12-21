@@ -16,6 +16,8 @@ export interface TropicalCycloneSyncJobOptions {
   fetcher?: (url: string) => Promise<Response>
   repository?: ShippingRepository
   useLiveJma?: boolean
+  /** Explicit replay with an injected fetcher. The existing live schedule remains path-only. */
+  includeWindCircles?: boolean
 }
 
 function mapJmaSyncResultToRuntimeResult(
@@ -57,6 +59,7 @@ export function createTropicalCycloneSyncJob(options: TropicalCycloneSyncJobOpti
   const now = options.now ?? (() => new Date())
   const fetcher = options.fetcher ?? fetch
   const useLive = options.useLiveJma ?? options.dataMode === "real"
+  const includeWindCircles = options.includeWindCircles === true && options.fetcher !== undefined
   return {
     id: "tropical-cyclone-sync",
     providerId: JMA_TYPHOON_SOURCE_ID,
@@ -71,7 +74,7 @@ export function createTropicalCycloneSyncJob(options: TropicalCycloneSyncJobOpti
         })
         return { status: "skipped", recordsRead: 0, recordsWritten: 0 }
       }
-      const result = await syncJmaTropicalCyclones(fetcher, now())
+      const result = await syncJmaTropicalCyclones(fetcher, now(), { includeWindCircles })
       const ports = portDirectoryBaseline.map(row => ({
         portId: row.shippingPortId,
         unlocode: row.unlocode,

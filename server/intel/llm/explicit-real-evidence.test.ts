@@ -9,7 +9,7 @@ import { contractHash } from "#/intel/llm/explicit-analysis-contract"
 import type { AnalyzeStepAuthorizationRequest, ExplicitAnalysisPlan } from "#/intel/llm/explicit-analysis-contract"
 import { EVIDENCE_BUNDLE_SCHEMA, evidenceFileHash, modelServiceIdFor } from "#/intel/llm/explicit-evidence"
 import { MODEL_USE_VERIFY_STEPS } from "#/intel/llm/exact-version-evidence-verifier"
-import { REAL_ANALYSIS_PURPOSE, checkReviewedRealExecution, createReviewedRealEvidenceAuthorizer, getApprovedRealAdmission } from "#/intel/llm/explicit-real-evidence"
+import { MANUAL_IDENTIFY_PURPOSE, REAL_ANALYSIS_PURPOSE, checkReviewedRealExecution, createReviewedRealEvidenceAuthorizer, getApprovedRealAdmission } from "#/intel/llm/explicit-real-evidence"
 import type { ReviewedRealAdmission } from "#/intel/llm/explicit-real-evidence"
 
 const now = () => new Date("2026-11-17T00:00:00.000Z")
@@ -109,6 +109,21 @@ describe("externally reviewed single-material admission (authored simulations on
       expect(result).not.toHaveProperty("permitted")
     }
     expect(sender).not.toHaveBeenCalled()
+  })
+
+  it("isolates a reviewed form purpose to extraction and refuses to borrow the CLI approval", async () => {
+    const state = setup()
+    const form = () => createReviewedRealEvidenceAuthorizer({ ...state.input, reviewPurpose: MANUAL_IDENTIFY_PURPOSE })
+    const extract = { ...state.request, step: "extract" as const }
+    expect(await form()(extract)).toEqual({ ok: false, code: "real_approval_invalid" })
+
+    state.record.purpose = MANUAL_IDENTIFY_PURPOSE
+    state.pinBundle((row) => {
+      row.allowedSteps = ["extract"]
+    })
+    expect(await form()(extract)).toMatchObject({ ok: true, allowedScope: "excerpt" })
+    expect(await form()(state.request)).toEqual({ ok: false, code: "purpose_out_of_scope" })
+    expect(await createReviewedRealEvidenceAuthorizer(state.input)(extract)).toEqual({ ok: false, code: "real_approval_invalid" })
   })
 
   it.each(["originalMaterial", "originalUseBasis"] as const)("rejects changed %s bytes despite matching package flags", async (key) => {

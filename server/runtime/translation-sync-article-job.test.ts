@@ -1,9 +1,10 @@
 import NativeDatabase from "better-sqlite3"
 import { createDatabase } from "db0"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import type { ArticleBlock } from "@shared/article"
 import type { FeedItem, ShippingSettings } from "@shared/shipping"
 import { ArticleRepository } from "#/database/article"
+import { LlmRegistryRepository } from "#/database/llm-registry"
 import { ShippingRepository, initShippingTables } from "#/database/shipping"
 import { RuntimeRepository } from "#/database/runtime-jobs"
 import { TranslationRepository } from "#/database/translation"
@@ -139,6 +140,51 @@ function jobFor(state: Awaited<ReturnType<typeof preparedState>>, provider: Fake
 }
 
 describe("translation-sync article blocks (C-5..C-10)", () => {
+  it("uses the bound article model and honors its explicitly configured budget currency", async () => {
+    const state = await preparedState()
+    const registry = new LlmRegistryRepository(state.database)
+    const provider = await registry.createProvider({ name: "Article fixture", baseUrl: "https://translation-article.invalid/v1" })
+    const model = await registry.createModel({ providerId: provider.id, modelName: "article-fixture", purpose: "chat", unitPriceIn: 2, unitPriceOut: 5, currency: "CNY" })
+    await registry.upsertBinding({ step: "translation", modelId: model.id, updatedBy: "fixture" })
+    await seedVersion(state.articleRepository, { feedItemId: "feed-art-1", versionId: "version-a" })
+    await seedVersion(state.articleRepository, { feedItemId: "feed-art-1", versionId: "version-b" })
+    const translate = vi.fn(async (url: string, init?: RequestInit) => {
+      const payload = JSON.parse(init?.body as string)
+      expect(url).toBe(`${provider.baseUrl}/chat/completions`)
+      expect(payload).toMatchObject({ model: model.modelName, max_tokens: 4096 })
+      return Response.json({
+        id: "fixture-article-response",
+        model: payload.model,
+        choices: [{ message: { role: "assistant", content: "合成译文" }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 80, completion_tokens: 24 },
+      })
+    })
+    vi.stubGlobal("fetch", translate)
+    const job = createTranslationSyncJob({ database: state.database, dataMode: "real", secretStore: new TestSecretStore(), now: () => CLOCK })
+    try {
+      const configured = settings()
+      configured.sharedLlmBudget = { monthlyBudget: 10, currency: "CNY" }
+      await state.shippingRepository.saveSettings(configured)
+      await expect(job.run()).resolves.toMatchObject({ status: "skipped", errorCode: "translation_budget_currency_mismatch" })
+      expect(translate).not.toHaveBeenCalled()
+
+      configured.translation!.budgetCurrency = "CNY"
+      await state.shippingRepository.saveSettings(configured)
+      await expect(job.run()).resolves.toMatchObject({ status: "success", recordsWritten: 2 })
+      expect(translate).toHaveBeenCalledTimes(2)
+      expect(state.native.prepare("SELECT DISTINCT entity_type, entity_id, provider, model FROM translation_cache WHERE status='succeeded'").all()).toEqual([
+        { entity_type: "article_block", entity_id: "version-b", provider: provider.id, model: model.modelName },
+      ])
+      expect(state.native.prepare("SELECT DISTINCT provider_id, model, currency, estimated_cost, actual_cost FROM paid_receipt").all()).toEqual([
+        { provider_id: provider.secretRef, model: model.modelName, currency: "CNY", estimated_cost: 0.00028, actual_cost: null },
+      ])
+      expect(state.native.prepare("SELECT DISTINCT source_scope AS scope FROM provider_usage").all()).toEqual([{ scope: "article" }])
+    } finally {
+      vi.unstubAllGlobals()
+      state.native.close()
+    }
+  })
+
   it("enqueues eligible current article blocks and records sourceScope=article", async () => {
     const state = await preparedState()
     await seedVersion(state.articleRepository, { feedItemId: "feed-art-1", versionId: "version-a" })

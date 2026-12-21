@@ -18,6 +18,7 @@
  */
 import type { Database } from "db0"
 import type { SharedLlmBudgetSettings } from "@shared/shipping"
+import type { OpenAiCompatibleTransport } from "#/intel/llm/openai-compatible"
 import type { SecretStore, TranslationProvider, TranslationUsage } from "#/providers/contracts"
 import { ProviderError } from "#/providers/contracts"
 import { estimateDeepSeekCost } from "#/providers/translation/deepseek-provider"
@@ -30,10 +31,13 @@ import {
   paidRequest,
 } from "#/intel/llm/receipts"
 import { resolveSharedLlmBudgetGate } from "#/intel/llm/shared-budget"
+import { estimateTokenCost } from "#/intel/llm/registry"
 import {
   createPaidClaimBudgetResolver,
+  readShippingSettingsData,
   resolveSharedLlmBudgetFromSettings,
 } from "#/services/shared-llm-budget-settings"
+import { type BoundTranslation, readBoundTranslation, sameBoundTranslation, translateWithBinding } from "#/services/translation-binding"
 import { TranslationValidationError, protectTranslationText, restoreAndValidateProtectedTranslation } from "#/services/translation-protection"
 import {
   type PreparedTranslationSource,
@@ -45,6 +49,7 @@ import {
   TRANSLATION_CURRENCY,
   TRANSLATION_MODEL,
   TRANSLATION_PROVIDER_ID,
+  normalizeTranslationSettings,
 } from "#/services/translation-settings"
 
 class TranslationPaidReject extends ProviderRejectedError {
@@ -80,7 +85,7 @@ interface TranslationPaidResponse {
   businessFailure?: { code: string, message: string }
 }
 
-export interface PaidTranslationOptions {
+interface PaidTranslationConfig {
   db: Database
   secretStore: SecretStore
   /** Translation sub-limit (translation.monthlyBudget). Checked inside the claim; pool cannot relax it. */
@@ -99,7 +104,6 @@ export interface PaidTranslationOptions {
    * Production paths re-read ShippingSettings.translation.enabled inside the claim.
    */
   translationEnabled?: boolean
-  provider: TranslationProvider
   source: PreparedTranslationSource
   /** Pre-call reserve; must be finite >= 0. */
   estimatedCost: number
@@ -108,6 +112,11 @@ export interface PaidTranslationOptions {
   /** Distinguishes diagnostic retries from durable cache receipts (paidRequest logical key). */
   attemptTag?: string
 }
+
+export type PaidTranslationOptions = PaidTranslationConfig & (
+  | { provider: TranslationProvider, binding?: never, transport?: never }
+  | { provider?: never, binding: BoundTranslation, transport: OpenAiCompatibleTransport }
+)
 
 export type PaidTranslationResult = TranslationExecutionResult & {
   receiptId?: string
@@ -128,10 +137,10 @@ function unpaidProviderReject(error: ProviderError): boolean {
 export async function executeTranslationViaPaidRequest(options: PaidTranslationOptions): Promise<PaidTranslationResult> {
   const clock = options.now ?? (() => new Date())
   const source = options.source
-  const provider = options.provider
-  // Call currency is always the real translation currency (USD). Pool mismatch fail-closes
-  // inside the claim — never rewrite the call label to pretend FX happened.
-  const callCurrency = TRANSLATION_CURRENCY
+  const binding = options.binding
+  const credential = binding?.provider.secretRef ?? TRANSLATION_PROVIDER_ID
+  const model = binding?.model.modelName ?? TRANSLATION_MODEL
+  const callCurrency = binding?.model.currency ?? TRANSLATION_CURRENCY
   // Translation entry: missing sub-limit => null (unconfigured reject). Never undefined
   // (undefined would skip the sub-gate, which is reserved for registry).
   const translationSubLimit: number | null = options.monthlyBudget === undefined ? null : options.monthlyBudget
@@ -142,7 +151,7 @@ export async function executeTranslationViaPaidRequest(options: PaidTranslationO
         mode: "translation",
         overridePool: resolveSharedLlmBudgetGate(
           options.sharedPoolMonthlyBudget,
-          options.sharedPoolCurrency ?? TRANSLATION_CURRENCY,
+          options.sharedPoolCurrency ?? callCurrency,
         ),
         overrideSubLimit: translationSubLimit,
         ...(options.translationEnabled !== undefined
@@ -157,7 +166,7 @@ export async function executeTranslationViaPaidRequest(options: PaidTranslationO
       })
   // Outer sharedBudget is a non-authoritative hint only; claim resolver is the gate.
   const sharedBudgetHint = options.sharedPoolMonthlyBudget !== undefined
-    ? resolveSharedLlmBudgetGate(options.sharedPoolMonthlyBudget, options.sharedPoolCurrency ?? TRANSLATION_CURRENCY)
+    ? resolveSharedLlmBudgetGate(options.sharedPoolMonthlyBudget, options.sharedPoolCurrency ?? callCurrency)
     : resolveSharedLlmBudgetFromSettings(options.sharedLlmBudget)
 
   try {
@@ -169,14 +178,25 @@ export async function executeTranslationViaPaidRequest(options: PaidTranslationO
         monthlyBudget: translationSubLimit,
         currency: callCurrency,
         sharedBudget: sharedBudgetHint,
-        resolveClaimConfig,
+        resolveClaimConfig: async (db) => {
+          const settings = await readShippingSettingsData(db)
+          if ((settings?.translation?.budgetCurrency ?? TRANSLATION_CURRENCY) !== callCurrency) throw new PaidGateError("paid_budget_currency_mismatch")
+          if (binding && (
+            normalizeTranslationSettings(settings?.translation).targetLanguage !== source.targetLanguage
+            || !sameBoundTranslation(await readBoundTranslation(db), binding)
+          )) {
+            throw new PaidGateError("paid_translation_binding_changed")
+          }
+          return resolveClaimConfig(db)
+        },
         now: clock,
         timeoutMs: options.timeoutMs,
+        ...(binding ? { monthlyBudgetScope: "capability", awaitProviderSettlement: true, retryFailed: false } : {}),
       },
       {
-        providerId: TRANSLATION_PROVIDER_ID,
+        providerId: credential,
         capability: TRANSLATION_CAPABILITY,
-        model: TRANSLATION_MODEL,
+        model,
         purpose: "translation",
         subject: `${source.entityType}:${source.entityId}:${source.fieldName}`,
         identity: {
@@ -185,31 +205,34 @@ export async function executeTranslationViaPaidRequest(options: PaidTranslationO
           fieldName: source.fieldName,
           sourceHash: source.sourceHash,
           targetLanguage: source.targetLanguage,
-          provider: TRANSLATION_PROVIDER_ID,
-          model: TRANSLATION_MODEL,
+          provider: binding?.provider.id ?? TRANSLATION_PROVIDER_ID,
+          model,
         },
         requestSummary: {
           entityType: source.entityType,
           fieldName: source.fieldName,
           targetLanguage: source.targetLanguage,
           sourceChars: source.sourceText.length,
+          ...(binding ? { registryProviderId: binding.provider.id, registryModelId: binding.model.id } : {}),
         },
         estimatedCost: options.estimatedCost,
         attemptTag: options.attemptTag,
       },
-      async (_apiKey) => {
+      async (apiKey) => {
         const protectedSource = protectTranslationText(source.sourceText, source.protectedTerms)
-        let result
+        let result: { translatedText: string, usage?: TranslationUsage, requestId?: string, outputError?: string }
         try {
-          result = await provider.translate({
-            sourceText: protectedSource.protectedText,
-            sourceLanguage: source.sourceLanguage,
-            targetLanguage: source.targetLanguage,
-            entityType: source.entityType,
-            entityId: source.entityId,
-            fieldName: source.fieldName,
-            maxTokens: source.maxTokens,
-          })
+          result = options.binding
+            ? await translateWithBinding({ binding: options.binding, source, protectedText: protectedSource.protectedText, apiKey, transport: options.transport })
+            : await options.provider.translate({
+              sourceText: protectedSource.protectedText,
+              sourceLanguage: source.sourceLanguage,
+              targetLanguage: source.targetLanguage,
+              entityType: source.entityType,
+              entityId: source.entityId,
+              fieldName: source.fieldName,
+              maxTokens: source.maxTokens,
+            })
         } catch (error) {
           if (error instanceof ProviderError && unpaidProviderReject(error)) {
             throw new TranslationPaidReject(
@@ -225,17 +248,21 @@ export async function executeTranslationViaPaidRequest(options: PaidTranslationO
         }
 
         const usage = result.usage
-        const estimated = estimateDeepSeekCost(usage, clock())
+        const estimated = binding
+          ? estimateTokenCost(binding.model, usage?.promptTokens ?? 0, usage?.completionTokens ?? 0)
+          : estimateDeepSeekCost(usage, clock())
         const usagePayload = usage
           ? { tokensIn: usage.promptTokens, tokensOut: usage.completionTokens }
           : undefined
-        const costPayload = usage && estimated > 0
-          ? { amount: estimated, currency: TRANSLATION_CURRENCY, basis: "estimated" as const }
+        const costPayload = usage && (binding || estimated > 0)
+          ? { amount: estimated, currency: callCurrency, basis: "estimated" as const }
           : undefined
 
         let businessFailure: { code: string, message: string } | undefined
         let translatedText = result.translatedText
-        if (!result.translatedText.trim()) {
+        if (result.outputError) {
+          businessFailure = { code: result.outputError, message: result.outputError }
+        } else if (!result.translatedText.trim()) {
           businessFailure = { code: "provider_contract_changed", message: "translation_provider_empty_result" }
         } else if (hasExplicitTranslationWrapper(result.translatedText)) {
           businessFailure = { code: "provider_contract_changed", message: "translation_provider_wrapper_output" }
@@ -262,22 +289,25 @@ export async function executeTranslationViaPaidRequest(options: PaidTranslationO
             throw new TranslationBusinessUnknownError(businessFailure.code, businessFailure.message)
           }
           return {
+            requestId: result.requestId,
             response: {
               translatedText: source.sourceText,
               usage,
               businessFailure,
             } satisfies TranslationPaidResponse,
             usage: usagePayload,
-            cost: costPayload ?? { amount: options.estimatedCost, currency: TRANSLATION_CURRENCY, basis: "estimated" },
+            cost: costPayload ?? { amount: options.estimatedCost, currency: callCurrency, basis: "estimated" },
           }
         }
 
         const outcome: {
           response: TranslationPaidResponse
+          requestId?: string
           usage?: { tokensIn?: number, tokensOut?: number }
           cost?: { amount: number, currency: string, basis: "estimated" }
         } = {
           response: { translatedText, usage },
+          requestId: result.requestId,
           usage: usagePayload,
         }
         if (costPayload) outcome.cost = costPayload
@@ -431,6 +461,8 @@ export function translationCharactersUsagePatch(input: {
   translatedText: string
   scope: "feed" | "article"
   now: string
+  providerId?: string
+  currency?: string
 }): {
     providerId: string
     capability: string
@@ -446,7 +478,7 @@ export function translationCharactersUsagePatch(input: {
     calledAt: string
   } {
   return {
-    providerId: TRANSLATION_PROVIDER_ID,
+    providerId: input.providerId ?? TRANSLATION_PROVIDER_ID,
     capability: TRANSLATION_CAPABILITY,
     request: false,
     succeeded: false,
@@ -455,7 +487,7 @@ export function translationCharactersUsagePatch(input: {
     charactersIn: input.sourceText.length,
     charactersOut: input.translatedText.length,
     estimatedCost: 0,
-    currency: TRANSLATION_CURRENCY,
+    currency: input.currency ?? TRANSLATION_CURRENCY,
     sourceScope: input.scope,
     calledAt: input.now,
   }

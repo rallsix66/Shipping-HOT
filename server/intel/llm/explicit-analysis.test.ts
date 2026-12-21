@@ -5,6 +5,7 @@ import { createDatabase } from "db0"
 import { afterEach, describe, expect, it } from "vitest"
 import { initShippingTables } from "#/database/shipping"
 import { IntelRepository } from "#/database/intel"
+import { PolicyRepository } from "#/database/policy"
 import { IntelAnalysisRepository } from "#/database/intel-analysis"
 import { LlmRegistryRepository } from "#/database/llm-registry"
 import { licensedBlocks } from "#/intel/content-license"
@@ -141,6 +142,68 @@ async function legacyPlanWithoutThinking(h: Awaited<ReturnType<typeof setup>>, c
 }
 
 describe("explicit fixture execution contract", () => {
+  it("stores only policy explanations grounded in the sent excerpt and keeps later manual versions blank", async () => {
+    const h = await setup()
+    const title = "越南平台合成政策 VN-POL-42"
+    const quote = "寄往越南的带电商品须随附补充申报表。"
+    const outsideExcerpt = "超过许可范围的样例尾段：所有订单停止发运。"
+    const body = quote + "补充说明。".repeat(80) + outsideExcerpt
+    const contentHash = createHash("sha256").update(body).digest("hex")
+    const { itemId, versionId } = await h.repo.writeEntry({
+      sourceId: "intel:fixture-explicit",
+      canonicalUrl: "https://fixture.example.test/policy",
+      title,
+      contentHash,
+      contentScope: "full_text",
+      extractorVersion: "fixture-policy-v1",
+      blocks: licensedBlocks("full_text", title, body),
+      fetchedAt: NOW,
+    })
+    const base = { ...h.base, itemId, versionId }
+    const prepared = await prepareExplicitAnalysis(base)
+    if (!prepared.ok) throw new Error(prepared.reason)
+    const summary = { text: "平台要求随附补充申报表。", quote }
+    h.scripts[1] = JSON.stringify({
+      ...extracted,
+      eventType: "platform_rule",
+      countries: ["VN"],
+      ports: [],
+      publisher: "越南合成平台",
+      documentNumber: "VN-POL-42",
+      effectiveFrom: "2026-11-01",
+      status: "published",
+      platform: "tiktok_shop",
+      policyExplanation: { summary, impact: { text: "所有订单停止发运。", quote: outsideExcerpt } },
+    })
+
+    const result = await executeExplicitAnalysis({
+      ...base,
+      plan: prepared.plan,
+      transport: h.transport,
+      secretStore: h.secretStore,
+      runId: "fixture-policy-explanation",
+      isFixture: true,
+      enablePolicyAuto: true,
+    })
+    expect(result).toHaveProperty("policy.outcome", "created")
+    expect(h.inputs).toHaveLength(4)
+    expect(h.inputs[1]!.messages[0]!.content).toContain("POLICY EXPLANATION")
+    expect(h.inputs.every(request => !JSON.stringify(request).includes(outsideExcerpt))).toBe(true)
+    expect(h.inputs.slice(2).every(request => !JSON.stringify(request).includes("policyExplanation"))).toBe(true)
+    expect(result).toHaveProperty("analyze.extract.policyExplanation", { summary, impact: null })
+
+    const repo = new PolicyRepository(h.db)
+    if (!("policy" in result) || !result.policy?.policyId) throw new Error("policy missing")
+    const { policyId } = result.policy
+    const detail = (await repo.detail(policyId, new Date(NOW)))!
+    expect(detail.versions[0]!.snapshot).toMatchObject({ aiExplanation: { summary, impact: null }, fullText: null })
+    expect(JSON.stringify(detail.versions[0]!.snapshot)).not.toContain(outsideExcerpt)
+    await repo.revise(policyId, { ...detail.record, bodyExcerpt: "人工修订文本", changeSummary: "人工修订示例" }, new Date(NOW))
+    const reloaded = (await repo.detail(policyId, new Date(NOW)))!
+    expect(reloaded.versions[0]!.snapshot?.aiExplanation).toEqual({ summary, impact: null })
+    expect(reloaded.versions[1]!.snapshot).not.toHaveProperty("aiExplanation")
+  })
+
   it.each([false, true])("serializes DeepSeek thinking disabled through the bounded fake HTTP transport and persists the complete chain (tiebreak=%s)", async (tiebreak) => {
     // The official endpoint is only a request-identity string; fetch below is injected and never networks.
     const h = await setup({ baseUrl: "https://api.deepseek.com", modelName: "deepseek-flash" })
@@ -179,6 +242,11 @@ describe("explicit fixture execution contract", () => {
       expect(request.max_tokens).toBe(descriptor.maxOutputTokens)
       expect(request.temperature).toBe(0)
       expect(serialized[index]).toContain("\"thinking\":{\"type\":\"disabled\"}")
+      if (descriptor.step === "extract") {
+        expect(request.messages[0]!.content).toBe(EXTRACT_PROMPT.text)
+        expect(descriptor.promptHash).toBe(EXTRACT_PROMPT.hash)
+        expect(createHash("sha256").update(request.messages[0]!.content).digest("hex")).toBe(descriptor.promptHash)
+      }
       // Recreate the plan's complete serialized request, replacing the unknown future extract
       // with null only for its independently bounded scoring input projection.
       const projected = structuredClone(request)
@@ -194,12 +262,71 @@ describe("explicit fixture execution contract", () => {
     expect(rows).toHaveLength(expectedCalls)
     expect(rows.every(row => row.status === "completed" && row.runId === runId && row.receiptId && row.modelName === "deepseek-flash")).toBe(true)
     const persistedExtract = rows.find(row => row.step === "extract")!
+    expect(persistedExtract.promptHash).toBe(EXTRACT_PROMPT.hash)
     expect(JSON.parse(persistedExtract.outputJson!)).toHaveProperty("extract.numbers.waitingDays", "3")
     expect(h.native.prepare("SELECT COUNT(*) n FROM paid_receipt_attempt").get()).toEqual({ n: expectedCalls })
     if (tiebreak) {
       expect(result).toHaveProperty("analyze.severity.aggregation", "median3")
       expect(rows.filter(row => row.step === "severity_tiebreak")).toHaveLength(1)
     }
+  })
+
+  it("refuses a self-consistent prior extract-prompt plan before secret reads or paid claims", async () => {
+    const h = await setup({ baseUrl: "https://api.deepseek.com", modelName: "deepseek-flash" })
+    const current = await planned(h)
+    const previousText = EXTRACT_PROMPT.text.split("\nDATE EVIDENCE --")[0]!
+    const previousHash = createHash("sha256").update(previousText).digest("hex")
+    expect(previousHash).toBe("4a8ac43c50846774b0be6d22009734f11a32b92e9c2880997da76142ec89c5f7")
+    const read = await readIntelMaterial(h.repo, h.saved.itemId, h.saved.versionId)
+    if (!read.ok) throw new Error(read.code)
+    const previous = structuredClone(current)
+    const payload = scopedMaterialPayload(read.material, previous.requests[0]!.contentScope)
+    const extractRequest = previous.requests[1]!
+    extractRequest.promptHash = previousHash
+    extractRequest.maxInputTokens = estimateChatInputTokens(previousText, buildExtractUserMessage(payload), extractRequest.modelName, extractRequest.maxOutputTokens, extractRequest.thinking)
+    extractRequest.estimatedCost = estimateTokenCost(h.model, extractRequest.maxInputTokens, extractRequest.maxOutputTokens)
+    const semantics = previous.requests.map(descriptor => ({
+      contract: "shipping-explicit-analysis-request-v1",
+      itemId: previous.itemId,
+      versionId: previous.versionId,
+      contentHash: previous.contentHash,
+      payload,
+      baseUrl: descriptor.baseUrl,
+      modelName: descriptor.modelName,
+      promptHash: descriptor.promptHash,
+      temperature: 0,
+      ...(descriptor.thinking ? { thinking: descriptor.thinking } : {}),
+      maxOutputTokens: descriptor.maxOutputTokens,
+      step: descriptor.step,
+      attemptIndex: descriptor.attemptIndex,
+    }))
+    const extractRequestFingerprint = contractHash(semantics[1])
+    for (const [index, descriptor] of previous.requests.entries()) {
+      descriptor.identity = { contract: "shipping-explicit-analysis-request-v1", requestFingerprint: contractHash({ ...semantics[index], ...(descriptor.step.startsWith("severity") ? { extractRequestFingerprint } : {}) }), step: descriptor.step, attemptIndex: descriptor.attemptIndex }
+      descriptor.logicalKey = logicalKeyFor({ providerId: descriptor.providerSecretRef, model: descriptor.modelName, capability: descriptor.capability, purpose: descriptor.purpose, identity: descriptor.identity, attemptTag: descriptor.attemptTag, estimatedCost: descriptor.estimatedCost })
+    }
+    previous.requestFingerprint = contractHash(previous.requests.map(descriptor => descriptor.identity))
+    previous.worstCaseCost = Number(previous.requests.reduce((sum, descriptor) => sum + descriptor.estimatedCost, 0).toFixed(8))
+    const { fingerprint: _fingerprint, ...core } = previous
+    previous.fingerprint = contractHash(core)
+    expect(previous.fingerprint).not.toBe(current.fingerprint)
+    expect(previous.requests[0]!.logicalKey).toBe(current.requests[0]!.logicalKey)
+    expect(previous.requests[1]!.maxInputTokens).toBeLessThan(current.requests[1]!.maxInputTokens)
+    for (let index = 1; index < current.requests.length; index++) {
+      expect(previous.requests[index]!.logicalKey).not.toBe(current.requests[index]!.logicalKey)
+      expect(previous.requests[index]!.thinking).toEqual(current.requests[index]!.thinking)
+      if (index > 1) expect(previous.requests[index]!.maxInputTokens).toBe(current.requests[index]!.maxInputTokens)
+    }
+    let secretReads = 0
+    const secretStore: SecretStore = { ...h.secretStore, get: async (id) => {
+      secretReads++
+      return await h.secretStore.get(id)
+    } }
+    expect(await executeExplicitAnalysis({ ...h.base, plan: previous, transport: h.transport, secretStore, runId: "prior-extract-prompt", isFixture: true })).toMatchObject({ ok: false, code: "plan_changed" })
+    expect(secretReads).toBe(0)
+    expect(h.inputs).toHaveLength(0)
+    expect(h.native.prepare("SELECT COUNT(*) n FROM paid_receipt").get()).toEqual({ n: 0 })
+    expect(h.native.prepare("SELECT COUNT(*) n FROM paid_receipt_attempt").get()).toEqual({ n: 0 })
   })
 
   it("changes the DeepSeek request/plan identities and refuses a validly hashed prior plan before any paid call", async () => {

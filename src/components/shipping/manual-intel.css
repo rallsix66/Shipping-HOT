@@ -10,6 +10,16 @@
 .manual-intel .fbtn { width: 100%; text-align: left; background: none; border: 0; padding: 8px; border-radius: 7px; }
 .manual-intel .fbtn.active { background: var(--accent-soft); color: var(--accent); }
 .manual-intel textarea { min-height: 140px; }
+.manual-intel textarea.manual-notice-summary { min-height: 90px; }
+.manual-notice-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; }
 .manual-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.manual-analysis { padding: 12px 14px; margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.manual-analysis h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.manual-analysis-note { color: var(--ink-3); }
+.manual-analysis-values { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; }
+.manual-analysis-values dt { color: var(--ink-3); }
+.manual-analysis-values dd { margin: 0; overflow-wrap: anywhere; }
+.manual-analysis summary { cursor: pointer; }
+.manual-analysis blockquote { margin: 4px 0 0; padding-left: 8px; border-left: 2px solid var(--line); }
 .manual-intel a { display: block; color: var(--accent); }
 @media (max-width: 900px) { .manual-grid { grid-template-columns: 1fr; } }

@@ -92,6 +92,22 @@ export interface PolicyFields {
   isFixture: boolean
 }
 
+export interface PolicyPageChange {
+  kind: "added" | "modified"
+  date: string
+  excerpt: string | null
+}
+
+export type PolicyPageComparison =
+  | { state: "compared", previousVersionId: string, previousVersionNumber: number, changes: PolicyPageChange[] }
+  | { state: "unavailable", reason: "no_previous_version" | "missing_page_evidence" | "different_page" }
+
+/** Each section is independently grounded; null means the analysis lacked evidence. */
+export interface PolicyAiExplanation {
+  summary: { text: string, quote: string } | null
+  impact: { text: string, quote: string } | null
+}
+
 export interface PolicyVersionView {
   id: string
   versionNumber: number
@@ -103,7 +119,8 @@ export interface PolicyVersionView {
   createdAt: string
   supersededByVersionId: string | null
   enteredBy: string | null
-  snapshot: PolicyFields | null
+  snapshot: (PolicyFields & { aiExplanation?: PolicyAiExplanation }) | null
+  pageComparison?: PolicyPageComparison
 }
 
 export interface PolicyChangeLogEntry {
@@ -156,6 +173,48 @@ export interface PolicyListResponse {
   total: number
   today: string
   clock: "test" | "system"
+}
+
+/** Saved policy awaiting an explicit decision. Original body stays on the server. */
+export interface PolicyPendingItem {
+  id: string
+  title: string
+  publisher: string | null
+  sourceUrl: string | null
+  sourceType: PolicySourceType
+  reason: string
+  createdAt: string
+  countryCode: PolicyCountry
+  category: PolicyCategory
+  documentNumber: string | null
+  status: PolicyDeclaredStatus | null
+  platform: PolicyPlatform | null
+  effectiveAt: string | null
+  applicableTimezone: PolicyTimezone | null
+  isFixture: boolean
+}
+
+export interface PolicyPendingListResponse {
+  items: PolicyPendingItem[]
+}
+
+export interface PolicyPendingResolveInput {
+  action: "new" | "revise" | "ignore"
+  enteredBy: string
+  policyId?: string
+  expectedVersionId?: string | null
+  publisher?: string | null
+  documentNumber?: string | null
+  status?: PolicyDeclaredStatus | null
+  platform?: PolicyPlatform | null
+  effectiveAt?: string | null
+  applicableTimezone?: PolicyTimezone | null
+}
+
+export interface PolicyPendingResolveResult {
+  status: "resolved" | "dismissed"
+  policyId: string | null
+  alreadyHandled: boolean
 }
 
 export interface PolicyFilter {

@@ -44,7 +44,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 const data = { requestId: "http-request-1", sourceId: "intel:th-w01", operator: "Synthetic operator", action: "submit", title: "Synthetic HTTP notice", url: "https://www.tmd.go.th/en/api/xml/CAP", body: "Synthetic licensed text" }
-async function post(body = data, origin = base) {
+async function post(body: Record<string, unknown> = data, origin = base) {
   return fetch(`${base}/api/shipping/intel/manual`, { method: "POST", headers: { "Content-Type": "application/json", "Origin": origin }, body: JSON.stringify(body) })
 }
 it("runs explicit POST through same-origin security then reads manual provenance without writes", async () => {
@@ -71,4 +71,24 @@ it("returns409 for conflicting request and503 for failed atomic save preserving 
   fail = true
   expect((await post({ ...data, requestId: "http-request-2", body: "Changed" })).status).toBe(503)
   expect(await state.repository.listManualActions(data.sourceId)).toHaveLength(1)
+})
+
+it("saves the final edited fields with the selected version without inventing a publication instant", async () => {
+  const noticeMetadata = { publicationDate: "2026-10-14", effectiveDate: "2026-11-01", documentNumber: "H-07", noticeType: "运营公告", summaryZh: "人工核对后的摘要" }
+  const first = await post({ ...data, noticeMetadata })
+  expect(first.status).toBe(200)
+  const { itemId, versionId } = await first.json() as { itemId: string, versionId: string }
+  const edited = { ...noticeMetadata, summaryZh: "用户修改后的摘要", effectiveDate: null }
+  expect((await post({ ...data, requestId: "http-request-2", noticeMetadata: edited })).status).toBe(200)
+  for (const [versionQuery, expected] of [["", edited], [`?versionId=${versionId}`, noticeMetadata]] as const) {
+    const response = await fetch(`${base}/api/shipping/intel/items/${itemId}${versionQuery}`)
+    const read = await response.json() as Record<string, any>
+    expect(read.item.publishedAt).toBeNull()
+    expect(read.selectedVersion.noticeMetadata).toEqual(expected)
+    expect(read.manualActions[0]).not.toHaveProperty("metadata_json")
+  }
+  expect(await state.repository.listVersions(itemId)).toHaveLength(2)
+  expect((await post({ ...data, requestId: "http-request-3", noticeMetadata: { effectiveDate: "2026-02-30" } })).status).toBe(400)
+  expect((await post({ ...data, requestId: "http-request-3", noticeMetadata: { summaryZh: "<b>HTML</b>" } })).status).toBe(400)
+  expect(await state.repository.listManualActions(data.sourceId)).toHaveLength(2)
 })

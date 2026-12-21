@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import { MANUAL_CLIP_SOURCE_ID } from "@shared/manual-clip"
+import { isNoticeText, parseManualNoticeMetadata } from "@shared/manual-notice"
 import type { IntelRepository } from "#/database/intel"
 import { contentScopeFor, licensedBlocks } from "#/intel/content-license"
 import { manualCatalog } from "#/intel/manual-catalog"
@@ -14,7 +15,7 @@ function invalid(): never {
   throw new ManualInputError("invalid_manual_input")
 }
 function text(value: unknown, max: number, required = true): string {
-  if (typeof value !== "string" || value.length > max || [...value].some(char => char.charCodeAt(0) < 32 && !"\t\n\r".includes(char)) || /<\/?[a-z!]|&#?\w+;/i.test(value)) return invalid()
+  if (!isNoticeText(value, max)) return invalid()
   const clean = value.trim()
   if (required && !clean) return invalid()
   return clean
@@ -26,7 +27,7 @@ export async function manualSubmit(repo: IntelRepository, input: unknown, now: s
   if (!input || typeof input !== "object" || Array.isArray(input)) return invalid()
   const data = input as Record<string, unknown>
   if (data.sourceId === MANUAL_CLIP_SOURCE_ID) return manualClipSubmit(repo, data, now)
-  if (Object.keys(data).some(key => !["requestId", "sourceId", "operator", "action", "url", "title", "body", "publishedAt"].includes(key))) return invalid()
+  if (Object.keys(data).some(key => !["requestId", "sourceId", "operator", "action", "url", "title", "body", "publishedAt", "noticeMetadata"].includes(key))) return invalid()
   const requestId = text(data.requestId, 80)
   if (!/^[\w-]{8,80}$/.test(requestId)) return invalid()
   const sourceId = text(data.sourceId, 160)
@@ -37,7 +38,7 @@ export async function manualSubmit(repo: IntelRepository, input: unknown, now: s
   const source = await repo.getSource(sourceId)
   if (!source || source.catalogId !== (manual ?? seed)?.catalogId) return invalid()
   if (data.action === "checked_empty") {
-    if (["url", "title", "body", "publishedAt"].some(key => data[key] !== undefined)) return invalid()
+    if (["url", "title", "body", "publishedAt", "noticeMetadata"].some(key => data[key] !== undefined)) return invalid()
     await repo.recordManualCheck({ requestId, sourceId, operator, enteredAt: now, action: "checked_empty", payloadHash: hash({ sourceId, operator, action: data.action }) })
     return { outcome: "checked_empty" }
   }
@@ -72,6 +73,9 @@ export async function manualSubmit(repo: IntelRepository, input: unknown, now: s
   }
   const contentScope = contentScopeFor(persistence)
   const blocks = licensedBlocks(contentScope, title, body)
-  const contentHash = hash({ title, publishedAt: publishedAt ?? null, contentScope, blocks })
-  return repo.writeEntry({ sourceId, canonicalUrl, title, publishedAt, contentHash, contentScope, blocks, fetchedAt: now, extractorVersion: "manual-plain-v1" }, { requestId, sourceId, operator, enteredAt: now, action: "submit", payloadHash: hash({ sourceId, operator, canonicalUrl, contentHash }) })
+  const noticeMetadata = parseManualNoticeMetadata(data.noticeMetadata)
+  if (noticeMetadata === undefined) return invalid()
+  const metadata = noticeMetadata ? { noticeMetadata } : undefined
+  const contentHash = hash({ title, publishedAt: publishedAt ?? null, contentScope, blocks, ...metadata })
+  return repo.writeEntry({ sourceId, canonicalUrl, title, publishedAt, contentHash, contentScope, blocks, fetchedAt: now, extractorVersion: "manual-plain-v1" }, { requestId, sourceId, operator, enteredAt: now, action: "submit", payloadHash: hash({ sourceId, operator, canonicalUrl, contentHash }), metadata })
 }

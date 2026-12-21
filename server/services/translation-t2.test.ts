@@ -2,12 +2,13 @@ import NativeDatabase from "better-sqlite3"
 import { createDatabase } from "db0"
 import { describe, expect, it } from "vitest"
 import type { ShippingSettings } from "@shared/shipping"
-import { type TranslationStatus, assertTranslationReady, currentTranslationUsage, readTranslationStatus, translationBudgetWindow } from "./translation-settings"
+import { type TranslationStatus, assertTranslationReady, currentTranslationUsage, readBoundTranslationStatus, readTranslationStatus, translationBudgetWindow } from "./translation-settings"
 import { TRANSLATION_TEST_SOURCE_TEXT, isAllowedTranslationTestBody, runTranslationTest } from "./translation-test-service"
 import { ProviderError, type SecretSource, type SecretStore, type TranslationRequest } from "#/providers/contracts"
 import { FakeTranslationProvider } from "#/providers/translation/fake-provider"
 import { ShippingRepository, initShippingTables } from "#/database/shipping"
 import { RuntimeRepository } from "#/database/runtime-jobs"
+import { LlmRegistryRepository } from "#/database/llm-registry"
 import { TranslationRepository } from "#/database/translation"
 import { TranslationService } from "#/services/translation-service"
 
@@ -75,6 +76,26 @@ async function runSeededTranslationTest(input: Parameters<typeof runTranslationT
 }
 
 describe("translation T2 settings, budget, usage, and safe test runner", () => {
+  it("reports the actual automatic translation binding and rejects a legacy USD cap for a CNY model", async () => {
+    const { database, native } = createNativeDatabase()
+    await initShippingTables(database, "mock")
+    const value = settings()
+    value.sharedLlmBudget = { monthlyBudget: 1, currency: "CNY" }
+    const secrets = new TestSecretStore("fixture-only")
+    const read = () => readBoundTranslationStatus(database, value, secrets)
+    await expect(read()).resolves.toMatchObject({ state: "binding_unavailable", bindingReason: "binding_missing", model: null })
+    const registry = new LlmRegistryRepository(database)
+    const provider = await registry.createProvider({ name: "Fixture translator", baseUrl: "https://example.test/v1" })
+    const model = await registry.createModel({ providerId: provider.id, modelName: "fixture-cny", purpose: "chat", currency: "CNY", unitPriceIn: 1, unitPriceOut: 2 })
+    await registry.upsertBinding({ step: "translation", modelId: model.id })
+    await expect(read()).resolves.toMatchObject({ state: "budget_unavailable", gateCode: "paid_budget_currency_mismatch", providerId: provider.id, model: "fixture-cny", currency: "USD" })
+    value.translation!.budgetCurrency = "CNY"
+    await expect(read()).resolves.toMatchObject({ state: "ready", currency: "CNY", estimatedMonthSpend: 0 })
+    await expect(assertTranslationReady(value.translation, secrets, 0)).rejects.toMatchObject({ code: "translation_budget_currency_mismatch" })
+    await registry.updateModel(model.id, { enabled: false })
+    await expect(read()).resolves.toMatchObject({ state: "binding_unavailable", bindingReason: "model_disabled", model: null })
+    native.close()
+  })
   it("accepts only the fixed test body shape and rejects arbitrary prompts", () => {
     expect(isAllowedTranslationTestBody(undefined)).toBe(true)
     expect(isAllowedTranslationTestBody(null)).toBe(true)

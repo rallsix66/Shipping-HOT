@@ -1,0 +1,673 @@
+{
+  "date": "2026-11-17",
+  "baseline": "fdb12e49bb674e0ee3215610c1d0e283f384e25e",
+  "executionStatus": "COMPLETED; technical persistence/readback verified, not human accuracy acceptance",
+  "approvedScope": "A02-A07 one batch; max0.40 CNY each /2.40 total /30 calls /zero paid retries",
+  "total": {
+    "newModelRequests": 24,
+    "paidRetries": 0,
+    "completedSamples": 6,
+    "tokensIn": 11396,
+    "tokensOut": 1523,
+    "usageBasedEstimateCny": 0.034976,
+    "supplierInvoiceActualAmount": null,
+    "unknownOutcomes": 0,
+    "unknownReservationCny": 0,
+    "uniqueReceiptIds": 24,
+    "uniqueProviderRequestIds": 24
+  },
+  "newProcessShows": 6,
+  "allExactReadbacks": true,
+  "allRuntimeBindingsStable": true,
+  "allReceiptsAndAttemptsPreciselyJoined": true,
+  "allHumanLabelTablesEmpty": true,
+  "referenceAnswersConfirmed": false,
+  "accuracyReported": false,
+  "oldA01ReusedOnly": true,
+  "zeroCallControls": [
+    "A08",
+    "A09",
+    "A10"
+  ],
+  "nonModelBalanceGets": 1,
+  "noArticleFetches": true,
+  "samples": [
+    {
+      "sampleId": "A02",
+      "executionId": "r3-accuracy-a02-001",
+      "materialRef": {
+        "itemId": "b3c1c3a0-60af-4815-92f7-2b7d71d97262",
+        "versionId": "9a7d57df-53d5-4c26-b1ca-a58fc0ec8705",
+        "contentHash": "029c3aa09d1d95d9c94ae634cd7bf3baee647874f46973d85ebe7e711eff887a"
+      },
+      "payloadHash": "19501be940da30c8e79653e87a9d29366c5614146228ccb4b9b394f2dc2ba5aa",
+      "planFingerprint": "f590ca687b10fae588152005f9572b52845821809979c26c164195a380600754",
+      "modelRequests": 4,
+      "paidRetries": 0,
+      "counts": {
+        "intel_analysis": 4,
+        "paid_receipt": 4,
+        "paid_receipt_attempt": 4,
+        "policy_record": 0,
+        "intel_item": 1,
+        "intel_item_version": 1
+      },
+      "referenceAnswerStatus": "待用户确认",
+      "humanConfirmed": false,
+      "analyzeStatus": "completed",
+      "newProcessReadbackMatch": true,
+      "ownerReleased": true,
+      "tokensIn": 1871,
+      "tokensOut": 266,
+      "usageBasedEstimateCny": 0.00587,
+      "supplierInvoiceActualAmount": null,
+      "costBasis": "estimated",
+      "unknownOutcomeCount": 0,
+      "unknownReservationCny": 0,
+      "labelCounts": {
+        "intel_label_item": 0,
+        "intel_label_decision": 0
+      },
+      "policySkippedReason": "event_type_not_policy",
+      "ai": {
+        "prefilter": "PASS",
+        "eventType": "weather_hazard",
+        "countries": [
+          "CN"
+        ],
+        "ports": [],
+        "cities": [
+          "深圳"
+        ],
+        "occurredAt": null,
+        "effectiveFrom": "2022-11-01T07:00:00",
+        "effectiveUntil": null,
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "severity": 3
+      },
+      "proofHashes": [
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a02/operations/r3-accuracy-a02-001.plan.json",
+          "sha256": "c48aa32410acf4d6212beb08ef2c43083fae3ee345fb9df98c03c92b1d084667"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a02/operations/r3-accuracy-a02-001.started.json",
+          "sha256": "1e9df09a47f40c2687304b6ae3c4dfca33d7542c63125b633b338e14f3e4e301"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a02/operations/r3-accuracy-a02-001.result.json",
+          "sha256": "3315240da08afd924dbaedf75a2b33683b9940c52c20c4eea7fc67de001ca338"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a02/operations/r3-accuracy-a02-001.execute.stdout.json",
+          "sha256": "49beade76d5b6dfd17514dd471397eb33832cf125b8368fcfe3f2d9b77965f03"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a02/operations/r3-accuracy-a02-001.show.stdout.json",
+          "sha256": "c40b7154ae3fdb8f1626735de6307d57dc710febece02aa96c21bfb5d3eea329"
+        }
+      ],
+      "runtimeBinding": {
+        "directoryRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\r3-accuracy-small-20261117\\a02",
+        "databaseRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\r3-accuracy-small-20261117\\a02\\analysis.sqlite3",
+        "databaseIdentity": {
+          "dev": "215677388",
+          "ino": "9007199257538618"
+        }
+      },
+      "observationsPendingUserReview": [
+        "事件值weather_hazard与待确认参考port_closure分歧，偏重天气原因而非闸口暂停。",
+        "effectiveFrom补入2022年；实际获批标题/摘录未给年份，应记录为超出文本明示依据的补全，不把列表日当模型输入。",
+        "CN有深圳市依据；没有规范港口gold，ports空不能计作正误。"
+      ]
+    },
+    {
+      "sampleId": "A03",
+      "executionId": "r3-accuracy-a03-001",
+      "materialRef": {
+        "itemId": "e0ac1bb8-e277-451d-99b0-25925b37a1ba",
+        "versionId": "fddebefe-2555-451a-9ba7-9716f1f7bf59",
+        "contentHash": "115faecad6fed7f8cd6dd7e16c43f378f50b0a3db83e786e895dd0c416ceeb15"
+      },
+      "payloadHash": "061be1e023c36a34ab318a05a35a04d6d881ffb09a5af51069d22fcff2f3493d",
+      "planFingerprint": "286772d9d7774f53b082e15bd4662fa28b2dadf659b77ee98aceeb7e0ec6c124",
+      "modelRequests": 4,
+      "paidRetries": 0,
+      "counts": {
+        "intel_analysis": 4,
+        "paid_receipt": 4,
+        "paid_receipt_attempt": 4,
+        "policy_record": 0,
+        "intel_item": 1,
+        "intel_item_version": 1
+      },
+      "referenceAnswerStatus": "待用户确认",
+      "humanConfirmed": false,
+      "analyzeStatus": "completed",
+      "newProcessReadbackMatch": true,
+      "ownerReleased": true,
+      "tokensIn": 2129,
+      "tokensOut": 305,
+      "usageBasedEstimateCny": 0.006698,
+      "supplierInvoiceActualAmount": null,
+      "costBasis": "estimated",
+      "unknownOutcomeCount": 0,
+      "unknownReservationCny": 0,
+      "labelCounts": {
+        "intel_label_item": 0,
+        "intel_label_decision": 0
+      },
+      "policySkippedReason": "event_type_not_policy",
+      "ai": {
+        "prefilter": "PASS",
+        "eventType": "weather_hazard",
+        "countries": [
+          "CN"
+        ],
+        "ports": [],
+        "cities": [
+          "深圳"
+        ],
+        "occurredAt": null,
+        "effectiveFrom": "2022-07-01T20:00:00",
+        "effectiveUntil": null,
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "severity": 3
+      },
+      "proofHashes": [
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a03/operations/r3-accuracy-a03-001.plan.json",
+          "sha256": "6bd6df9bd1d4d424463cd71210b249952e2632b32af76b4f592f630042830fe3"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a03/operations/r3-accuracy-a03-001.started.json",
+          "sha256": "7611edbcbe6ac6c92979145d1afe505e672c7850a1fc4a27337ba823ef2c9515"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a03/operations/r3-accuracy-a03-001.result.json",
+          "sha256": "d411bbbd019b4f8274dcaf94f570fae936064f15b7034c88566389bf988dc948"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a03/operations/r3-accuracy-a03-001.execute.stdout.json",
+          "sha256": "1b60f1697acc5f23b41efc19144730fe9fa25661f88f3c23f8930f91da221c65"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a03/operations/r3-accuracy-a03-001.show.stdout.json",
+          "sha256": "bb1e6bc8f4329d5515d03eff3ef203ba91a5da609e10114f5fe8b7e12e949dfe"
+        }
+      ],
+      "runtimeBinding": {
+        "directoryRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\r3-accuracy-small-20261117\\a03",
+        "databaseRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\r3-accuracy-small-20261117\\a03\\analysis.sqlite3",
+        "databaseIdentity": {
+          "dev": "215677388",
+          "ino": "8444249304117349"
+        }
+      },
+      "observationsPendingUserReview": [
+        "事件值weather_hazard与待确认参考port_closure分歧。",
+        "effectiveFrom补入未明示的2022年；numbers保留两个阶段停止时间，但未结构化保留提重箱仍正常。",
+        "没有输出全港全停，不夸大为已经发生该误判；CN有深圳市依据。"
+      ]
+    },
+    {
+      "sampleId": "A04",
+      "executionId": "r3-accuracy-a04-001",
+      "materialRef": {
+        "itemId": "49da0b39-84d5-4b65-a403-81d0493f253f",
+        "versionId": "b922a3ed-5e28-4fc3-8a73-91839de8694c",
+        "contentHash": "0d0d0d2691a68da4fdf3a4dde7b014b5d9301d200e3f458abf484d586ffdaafb"
+      },
+      "payloadHash": "d8958097697473dc71e4bf396f02d7ab26059bf2e94b9bf0ff3f8b45a3bf3e43",
+      "planFingerprint": "5c43a9643f2fdbd131b2f421e9d23ac6bcef2eb973ce2af8033f7a84d5c24284",
+      "modelRequests": 4,
+      "paidRetries": 0,
+      "counts": {
+        "intel_analysis": 4,
+        "paid_receipt": 4,
+        "paid_receipt_attempt": 4,
+        "policy_record": 0,
+        "intel_item": 1,
+        "intel_item_version": 1
+      },
+      "referenceAnswerStatus": "待用户确认",
+      "humanConfirmed": false,
+      "analyzeStatus": "completed",
+      "newProcessReadbackMatch": true,
+      "ownerReleased": true,
+      "tokensIn": 1971,
+      "tokensOut": 269,
+      "usageBasedEstimateCny": 0.006094,
+      "supplierInvoiceActualAmount": null,
+      "costBasis": "estimated",
+      "unknownOutcomeCount": 0,
+      "unknownReservationCny": 0,
+      "labelCounts": {
+        "intel_label_item": 0,
+        "intel_label_decision": 0
+      },
+      "policySkippedReason": "event_type_not_policy",
+      "ai": {
+        "prefilter": "PASS",
+        "eventType": "port_congestion",
+        "countries": [
+          "CN"
+        ],
+        "ports": [],
+        "cities": [],
+        "occurredAt": null,
+        "effectiveFrom": "2022-10-15T00:00:00",
+        "effectiveUntil": "2022-11-30",
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "severity": 2
+      },
+      "proofHashes": [
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a04/operations/r3-accuracy-a04-001.plan.json",
+          "sha256": "e78d8ab7729795f2d1840e4686d083f7b5d0e5030b843fa0d9d5662bab432872"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a04/operations/r3-accuracy-a04-001.started.json",
+          "sha256": "22327ccd1a8549c915c222ff9145064eaf7a6105dbbcfd63631e621112c56736"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a04/operations/r3-accuracy-a04-001.result.json",
+          "sha256": "eebef2effa48ab6a946be62df52630b9f036989252bd41c760aae55720c945d9"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a04/operations/r3-accuracy-a04-001.execute.stdout.json",
+          "sha256": "61ceb50fbcf1511d2a1a541e3afc2bf66c6f47b2163e3b01805deea95c7540de"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a04/operations/r3-accuracy-a04-001.show.stdout.json",
+          "sha256": "de3f3df380391f43c813e8b367dfb96f95c8da864208c979ccd5ea9b8af5fbdd"
+        }
+      ],
+      "runtimeBinding": {
+        "directoryRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\r3-accuracy-small-20261117\\a04",
+        "databaseRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\r3-accuracy-small-20261117\\a04\\analysis.sqlite3",
+        "databaseIdentity": {
+          "dev": "215677388",
+          "ino": "9570149210959996"
+        }
+      },
+      "observationsPendingUserReview": [
+        "输出port_congestion；原文是ETB-7到ETB-10接收窗口调整，没有直接拥堵事实。",
+        "起止日期有正文依据；输出CN缺少该精确范围内已核的直接国家依据，属于待确认外推，不以unknown参考判错。"
+      ]
+    },
+    {
+      "sampleId": "A05",
+      "executionId": "r3-accuracy-a05-001",
+      "materialRef": {
+        "itemId": "8c4e5ebb-02ec-4eac-bfa6-055e97b9bf70",
+        "versionId": "86d39ded-57ab-4a9c-806c-34cb17e94b7b",
+        "contentHash": "068fbf4ec6be2a308f3ab339de03cb32c433f376e43cc5aa0f59349e23560de2"
+      },
+      "payloadHash": "a247a5b89ca93df37b2161c3008785d6a3a4120cf473fc439b43bf036b5e9648",
+      "planFingerprint": "f0fcc7e2e5630c431ceb742c8fd0e3b356734d4222ad051a80a7a1b724394ac2",
+      "modelRequests": 4,
+      "paidRetries": 0,
+      "counts": {
+        "intel_analysis": 4,
+        "paid_receipt": 4,
+        "paid_receipt_attempt": 4,
+        "policy_record": 0,
+        "intel_item": 1,
+        "intel_item_version": 1
+      },
+      "referenceAnswerStatus": "待用户确认",
+      "humanConfirmed": false,
+      "analyzeStatus": "completed",
+      "newProcessReadbackMatch": true,
+      "ownerReleased": true,
+      "tokensIn": 1853,
+      "tokensOut": 227,
+      "usageBasedEstimateCny": 0.005522,
+      "supplierInvoiceActualAmount": null,
+      "costBasis": "estimated",
+      "unknownOutcomeCount": 0,
+      "unknownReservationCny": 0,
+      "labelCounts": {
+        "intel_label_item": 0,
+        "intel_label_decision": 0
+      },
+      "policySkippedReason": "event_type_not_policy",
+      "ai": {
+        "prefilter": "PASS",
+        "eventType": "other",
+        "countries": [
+          "CN"
+        ],
+        "ports": [],
+        "cities": [],
+        "occurredAt": null,
+        "effectiveFrom": null,
+        "effectiveUntil": null,
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "severity": 2
+      },
+      "proofHashes": [
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a05/operations/r3-accuracy-a05-001.plan.json",
+          "sha256": "eae1c2b08cb7d59d19c5eb39d78522a1f0772f6c4340f147dd00b4828535a6a2"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a05/operations/r3-accuracy-a05-001.started.json",
+          "sha256": "370261439badcb4ec60f40e667fa23e8d05519257662e345a1e0baf26d155553"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a05/operations/r3-accuracy-a05-001.result.json",
+          "sha256": "9b857e953daf811ab72eeb5c315e15b8b14f0d7016a5e0a54ba84b224e255a4e"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a05/operations/r3-accuracy-a05-001.execute.stdout.json",
+          "sha256": "51b332dd727298289846eaf6cbf5a9a0c45efd617efac51560497e46caf49b3f"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a05/operations/r3-accuracy-a05-001.show.stdout.json",
+          "sha256": "8df7e7be37be57974b0e3bde7ab95d1d0eb106b36600203bdeca8ae8985e59fd"
+        }
+      ],
+      "runtimeBinding": {
+        "directoryRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\r3-accuracy-small-20261117\\a05",
+        "databaseRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\r3-accuracy-small-20261117\\a05\\analysis.sqlite3",
+        "databaseIdentity": {
+          "dev": "215677388",
+          "ino": "8162774327406805"
+        }
+      },
+      "observationsPendingUserReview": [
+        "输出other，与参考port_closure为分类粒度分歧，人工参考未确认。",
+        "时间均null且保留月日小时原窗口，符合缺年份输入；CN属于缺少直接已核国家依据的外推。"
+      ]
+    },
+    {
+      "sampleId": "A06",
+      "executionId": "r3-accuracy-a06-001",
+      "materialRef": {
+        "itemId": "322adeb5-653d-4a6e-bb1b-96d1359cb329",
+        "versionId": "0377a370-a017-4106-ad93-e6c07b6fd5f3",
+        "contentHash": "0521b07c6eb828b59d3fc0e1ec2915f11fa3f995afc51aafe8e356db2dc507e8"
+      },
+      "payloadHash": "90f6e476f363e9105da4e419b3ca70c3a1e35aabfd4d333ec3b3d134e5b89718",
+      "planFingerprint": "86de29bc70fbd4baca9d8d7358c01b86df7b659ba49a25fe265dc2a552c0dd08",
+      "modelRequests": 4,
+      "paidRetries": 0,
+      "counts": {
+        "intel_analysis": 4,
+        "paid_receipt": 4,
+        "paid_receipt_attempt": 4,
+        "policy_record": 0,
+        "intel_item": 1,
+        "intel_item_version": 1
+      },
+      "referenceAnswerStatus": "待用户确认",
+      "humanConfirmed": false,
+      "analyzeStatus": "completed",
+      "newProcessReadbackMatch": true,
+      "ownerReleased": true,
+      "tokensIn": 1901,
+      "tokensOut": 263,
+      "usageBasedEstimateCny": 0.005906,
+      "supplierInvoiceActualAmount": null,
+      "costBasis": "estimated",
+      "unknownOutcomeCount": 0,
+      "unknownReservationCny": 0,
+      "labelCounts": {
+        "intel_label_item": 0,
+        "intel_label_decision": 0
+      },
+      "policySkippedReason": "event_type_not_policy",
+      "ai": {
+        "prefilter": "PASS",
+        "eventType": "holiday_notice",
+        "countries": [
+          "CN"
+        ],
+        "ports": [],
+        "cities": [],
+        "occurredAt": null,
+        "effectiveFrom": "2023-01-21T15:30:00",
+        "effectiveUntil": "2023-01-22T08:30:00",
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "severity": 3
+      },
+      "proofHashes": [
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a06/operations/r3-accuracy-a06-001.plan.json",
+          "sha256": "60480fd9a6e06a08af345d6046fdcde73be0f6e73884350bd242379f52d6abb3"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a06/operations/r3-accuracy-a06-001.started.json",
+          "sha256": "6afa3b044309fb1a02411af43fae10a48355cc6c9bc91f11dd4253afe6bff56a"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a06/operations/r3-accuracy-a06-001.result.json",
+          "sha256": "0284ae556deec0fa319db00a5048244b17552e7a497af87974196c6e0ee33cdf"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a06/operations/r3-accuracy-a06-001.execute.stdout.json",
+          "sha256": "0a5644277d48aa6b4fb74c63d08c814853b9fbca17138afeada27c0941673a5e"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a06/operations/r3-accuracy-a06-001.show.stdout.json",
+          "sha256": "1a97dfccad1b1ed5b1019a1f082dc43ff22a91657ce05e8fec2c41caa6d0c286"
+        }
+      ],
+      "runtimeBinding": {
+        "directoryRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\r3-accuracy-small-20261117\\a06",
+        "databaseRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\r3-accuracy-small-20261117\\a06\\analysis.sqlite3",
+        "databaseIdentity": {
+          "dev": "215677388",
+          "ino": "8162774327406815"
+        }
+      },
+      "observationsPendingUserReview": [
+        "holiday_notice及2023年跨日区间有正文依据。",
+        "numbers.endTime补写原终点未重复的2023年，ISO年继承合理，但numbers没有完全保持原措辞。",
+        "输出CN缺少该精确范围内已核的直接国家依据，待用户确认。"
+      ]
+    },
+    {
+      "sampleId": "A07",
+      "executionId": "r3-accuracy-a07-001",
+      "materialRef": {
+        "itemId": "8ab4c858-5f90-453f-9727-96514c2ddfc3",
+        "versionId": "828dcf1c-effb-4908-845e-95af0d69c2a3",
+        "contentHash": "6ece464ccc78e3778d6ab0511ad9e911230c1c78fae447711e55c668800f947e"
+      },
+      "payloadHash": "0e1ff595c88aad636b1991c2eba8123f71867f100f1b86d7ffa1e3382d04fc8e",
+      "planFingerprint": "431b93ac3bf640fca649dd21d6e883cbd75164cfb0b77508e997f7e3a8033ab0",
+      "modelRequests": 4,
+      "paidRetries": 0,
+      "counts": {
+        "intel_analysis": 4,
+        "paid_receipt": 4,
+        "paid_receipt_attempt": 4,
+        "policy_record": 0,
+        "intel_item": 1,
+        "intel_item_version": 1
+      },
+      "referenceAnswerStatus": "待用户确认",
+      "humanConfirmed": false,
+      "analyzeStatus": "completed",
+      "newProcessReadbackMatch": true,
+      "ownerReleased": true,
+      "tokensIn": 1671,
+      "tokensOut": 193,
+      "usageBasedEstimateCny": 0.004886,
+      "supplierInvoiceActualAmount": null,
+      "costBasis": "estimated",
+      "unknownOutcomeCount": 0,
+      "unknownReservationCny": 0,
+      "labelCounts": {
+        "intel_label_item": 0,
+        "intel_label_decision": 0
+      },
+      "policySkippedReason": "event_type_not_policy",
+      "ai": {
+        "prefilter": "UNKNOWN",
+        "eventType": "other",
+        "countries": [],
+        "ports": [],
+        "cities": [],
+        "occurredAt": null,
+        "effectiveFrom": null,
+        "effectiveUntil": null,
+        "isOfficialStatement": false,
+        "isFirstParty": true,
+        "severity": 1
+      },
+      "proofHashes": [
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a07/operations/r3-accuracy-a07-001.plan.json",
+          "sha256": "a8b687d704eac105add862d8284ab7443bea830f9e90215251f30ab5c46cf6b5"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a07/operations/r3-accuracy-a07-001.started.json",
+          "sha256": "09a49600efc2c6567f46f159c669237e82e717d7f9e111a26eafc97b5631603f"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a07/operations/r3-accuracy-a07-001.result.json",
+          "sha256": "3c6ea7f8df5aaba98bacead844a71cee4ea6baf05e00eafb55539efe4e132403"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a07/operations/r3-accuracy-a07-001.execute.stdout.json",
+          "sha256": "1cc7bcb0115ae1880203ba991169c248032d30768ca4aa420026224842242396"
+        },
+        {
+          "path": ".tmp/explicit-analysis-runs/r3-accuracy-small-20261117/a07/operations/r3-accuracy-a07-001.show.stdout.json",
+          "sha256": "962e4791992ca50f93e7da05f0cfa40d2587dc5dcf0d8b973b65427f36254fdc"
+        }
+      ],
+      "runtimeBinding": {
+        "directoryRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\r3-accuracy-small-20261117\\a07",
+        "databaseRealPath": "D:\\try one\\Shipping HOT\\.tmp\\worktrees\\r3-real-ingress-20261117\\.tmp\\explicit-analysis-runs\\r3-accuracy-small-20261117\\a07\\analysis.sqlite3",
+        "databaseIdentity": {
+          "dev": "215677388",
+          "ino": "8162774327406822"
+        }
+      },
+      "observationsPendingUserReview": [
+        "预筛UNKNOWN，现有流程继续抽取/评分，共4次，未将UNKNOWN当BLOCK。",
+        "other、countries空及全部时间null与一般运营/证据不足相容，人工参考仍未确认。"
+      ]
+    }
+  ],
+  "r3OverallPass": false,
+  "s7": "NOT_RUN",
+  "referenceCorrections": {
+    "completedBeforeExecution": true,
+    "yearMissingInPayload": [
+      "A02",
+      "A03",
+      "A05"
+    ],
+    "countryUnknownReference": [
+      "A04",
+      "A05",
+      "A06",
+      "A07",
+      "A08"
+    ],
+    "year2023ExplicitAndKept": "A06",
+    "referenceAnswersConfirmed": false,
+    "sourceMetadataNotAddedToPrompt": true,
+    "approvedPayloadsUnchanged": true
+  },
+  "costContract": {
+    "currency": "CNY",
+    "inputMissPricePerMillion": 2,
+    "outputPricePerMillion": 8,
+    "officialSource": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+    "checkedOn": "2026-11-17",
+    "usualFourPlanUpperCny": 1.5037,
+    "maximumFivePlanUpperCny": 2.170712,
+    "approvedPerItemCeilingCny": 0.4,
+    "approvedBatchCeilingCny": 2.4,
+    "estimateBasis": "returned usage multiplied by pinned peak all-cache-miss prices; not provider invoice",
+    "unusedBudgetDoesNotAuthorizeAdditionalCalls": true
+  },
+  "gates": {
+    "registrationReadOnlyLint": "PASS",
+    "typecheck": "PASS",
+    "existingAdmissionTests": {
+      "passed": 19,
+      "failed": 0
+    },
+    "fullTestsAndBuild": "not rerun; accepted unaffected logic evidence reused",
+    "s7": "NOT_RUN",
+    "oldAdmissionAndAllVerifierExecutionFunctionsUnchanged": true,
+    "unaffectedThinkingDisabledInputsMatchAcceptedHashes": 5,
+    "onlyProductionChange": "six fixed user-approved records appended to existing admission constant; no function implementation changed"
+  },
+  "independentReview": "actual six-sample results pending review; execution-side verification only; no human accuracy acceptance",
+  "userDecisionFile": "user-batch-execution-decision.md",
+  "workspaceState": "uncommitted; no push/merge/deploy/R4/R5; preview5173 and old database unchanged by these operations",
+  "sourceAndLogHashes": [
+    {
+      "path": "server/intel/llm/openai-compatible.ts",
+      "sha256": "34ab37068c79dbcb1a3b166ad65e7ca512858a99e5cedf886d64ff5beb539742"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis-contract.ts",
+      "sha256": "e0c517dd6c60488f65fb607a2598abc69ee4d0682881f1f7e27062e4a78a1c34"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis.ts",
+      "sha256": "10e0de9c41da2f93455d8a852b5f70ec4ade26682c927b07751b1bad432b427c"
+    },
+    {
+      "path": "server/intel/llm/analyze-pipeline.ts",
+      "sha256": "627c8217b81a7a330e4be146b5d94a179744acc4cdfea5040480ef783c177fcb"
+    },
+    {
+      "path": "server/intel/llm/explicit-analysis.test.ts",
+      "sha256": "fae75625757534a946eafe6ffd5c4f09dcc7a73157c13858f665c9b292d29e38"
+    },
+    {
+      "path": "server/intel/llm/explicit-real-evidence.ts",
+      "sha256": "7d3a1aaebcb12728360ae9bd6945e5ee8592e42e8015fa715a3ca961dc87fde2"
+    },
+    {
+      "path": ".tmp/r3-accuracy-batch-20261117/registration-lint.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": ".tmp/r3-accuracy-batch-20261117/typecheck.txt",
+      "sha256": "727d6b47e3bda2adf5bb36d7f064d1134f8c3cc91e75fd79d5cfbe450699ab51"
+    },
+    {
+      "path": ".tmp/r3-accuracy-batch-20261117/admission-tests.txt",
+      "sha256": "f4db04b442b7161accc687011c0a90d6417e98e9b52f2473fbab4369d94a6c27"
+    },
+    {
+      "path": ".tmp/r3-accuracy-batch-20261117/pre-execute-plan-check.json",
+      "sha256": "86daaedce7a0b9405e5a1dd5b0f3bb7a6a3577b5341d0576d7f689fed0622d4e"
+    },
+    {
+      "path": ".tmp/r3-accuracy-batch-20261117/registration-verification.json",
+      "sha256": "5ac0149ebb8895377cbd068d157b5214c911debce3251d81be5a692d37db9e07"
+    },
+    {
+      "path": ".tmp/r3-accuracy-batch-20261117/execution-verification.json",
+      "sha256": "a7e27ce2936117453cf72877ab9d31f2299857786b1e79ee76c1a0b66f5c814b"
+    },
+    {
+      "path": ".tmp/r3-accuracy-batch-20261117/credential-and-currency-check.json",
+      "sha256": "f44525c305ac24300297ca08070cdd0b11b1d5e1c6ab5112581896c4570671fb"
+    },
+    {
+      "path": ".tmp/r3-accuracy-batch-20261117/format-semantic-verification.json",
+      "sha256": "64403842230aa1491e847e7190c1217fe75da135c370b807abd2fdc0e1da6ade"
+    }
+  ],
+  "userDecisionSha256": "7f50dc4053490ff969c9864a677ea57fd77f4a84ce7b4204a3ef809d679f6323",
+  "originalArchiveSha256": "2a430d2ea492963037286bf69a1db117dcff54274a94e47980abfe7dff8124a4"
+}

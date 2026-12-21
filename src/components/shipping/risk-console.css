@@ -90,6 +90,18 @@ color:var(--ink);}
 .pol-stats>div:last-child {border:0;}
 .pol-stats b {font-family:var(--f-data);font-size:22px;font-weight:500;}
 .pol-stats span {font-size:12px;color:var(--ink-3);}
+.pol-pending {margin-bottom:16px;}
+.pol-pending h2 {display:flex;align-items:baseline;gap:8px;}
+.pol-pending-count {font-size:13px;color:var(--ink-3);font-family:var(--f-data);}
+.pol-pending-item {padding:12px 0;border-top:1px solid var(--line);font-size:13px;}
+.pol-pending-item h3 {margin:0 0 6px;overflow-wrap:anywhere;}
+.pol-pending-item p {margin:0 0 6px;}
+.pol-pending-item a {color:var(--accent);text-decoration:underline;}
+.pol-pending-actions {margin-top:10px;}
+.pol-pending-actions [aria-expanded="true"] {border-color:var(--accent);color:var(--accent);}
+.pol-pending-form {margin-top:10px;padding:12px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;}
+.pol-pending-form fieldset {border:0;padding:0;margin:0;min-width:0;}
+.pol-pending-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:8px;margin-bottom:10px;}
 .pol-filters {margin-bottom:16px;display:flex;flex-direction:column;gap:10px;}
 .pol-filter-row {display:flex;gap:12px;align-items:baseline;}
 .pol-filter-row>span {font-size:12px;color:var(--ink-3);width:32px;flex-shrink:0;}
@@ -111,6 +123,11 @@ color:var(--ink);}
 .policy-console [data-testid="policy-detail"] {font-size:13px;}
 .policy-console [data-testid="policy-detail"] a {color:var(--accent);overflow-wrap:anywhere;text-decoration:underline;}
 .policy-console [data-testid="policy-version"] {border-left:2px solid var(--line);padding:8px 12px;}
+.pol-explanation {border:1px solid var(--line);border-radius:8px;background:var(--panel-2);padding:12px;margin-block:12px;}
+.pol-explanation-header {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.pol-explanation-header span {color:var(--ink-3);}
+.pol-explanation p,.pol-explanation blockquote {margin:0 0 8px;}
+.pol-explanation blockquote {border-inline-start:2px solid var(--line);padding-inline-start:8px;overflow-wrap:anywhere;}
 .pol-unopened {padding:10px 12px;background:var(--panel-2);border:1px dashed var(--line);border-radius:8px;margin:12px 0;}
 .pol-fixture {display:block;color:var(--sev-3);font-size:11px;}
 .pol-form summary {cursor:pointer;font-weight:500;}

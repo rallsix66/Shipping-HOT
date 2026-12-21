@@ -276,11 +276,17 @@ export interface FeedTranslationDisplayState {
   summary: TranslationDisplayState
 }
 
+export interface TranslationModelAttribution {
+  providerId: string
+  model: string
+}
+
 /** API-only enrichment DTO; FeedItem.title/summary remain the original facts. */
 export interface FeedItemDisplay extends FeedItem {
   displayTitle: string
   displaySummary: string
   translation: FeedTranslationDisplayState
+  translationModels?: { title?: TranslationModelAttribution, summary?: TranslationModelAttribution }
 }
 
 export interface ShippingEvent extends ProvenanceAware {
@@ -345,6 +351,7 @@ export interface TranslationSettings {
   model: "deepseek-v4-flash"
   targetLanguage: string
   monthlyBudget: number
+  budgetCurrency?: string
 }
 
 export const defaultTranslationSettings: TranslationSettings = {
@@ -614,6 +621,24 @@ export interface TropicalCycloneGeoPoint {
   at?: string
 }
 
+export interface TropicalCycloneWindSector {
+  direction: string | null
+  km?: number
+  nm?: number
+}
+
+export interface TropicalCycloneWindCircleRow {
+  kind: "analysis" | "forecast"
+  validAt: string
+  gale: TropicalCycloneWindSector[]
+  storm: TropicalCycloneWindSector[]
+}
+
+export interface TropicalCycloneWindCircles {
+  issuedAt: string
+  rows: TropicalCycloneWindCircleRow[]
+}
+
 export interface TropicalCycloneSummary {
   id: string
   jmaId?: string
@@ -633,6 +658,7 @@ export interface TropicalCycloneSummary {
   current?: TropicalCycloneGeoPoint & { at: string }
   trackHistory: TropicalCycloneGeoPoint[]
   forecast: Array<TropicalCycloneGeoPoint & { at: string }>
+  windCircles?: TropicalCycloneWindCircles
   summaryZh?: string
 }
 

@@ -15,6 +15,8 @@ export interface IntelSourceSeed {
   name: string
   kind: "rss" | "atom" | "rdf" | "web_list" | "json_list"
   webList?: WebListConfig
+  /** Server-side opt-in for the exact allowed TikTok Shop whole-page source. */
+  tiktokPolicyPage?: true
   jsonList?: JsonListConfig
   sourceCa?: SourceCaConfig
   /** Existing secureFetch validator accepts only the fixed Maersk source/URL/32KiB opt-in. */
@@ -29,6 +31,19 @@ export interface IntelSourceSeed {
 }
 
 export const FEED_CONTENT_TYPES = ["application/rss+xml", "application/atom+xml", "application/rdf+xml", "application/xml", "text/xml"]
+// Catalog §9b XX-F02. These identities do not register or activate a source.
+export const TIKTOK_POLICY_PAGE_SOURCE = {
+  id: "intel:xx-f02",
+  catalogId: "XX-F02",
+  url: "https://seller-vn.tiktok.com/university/essay?knowledge_id=8831988245645057&lang=en",
+} as const
+export const TIKTOK_POLICY_PAGE_EXTRACTOR = "intel-tiktok-policy-page-v1"
+
+export function isTikTokPolicyPageSource(source: { id: string, catalogId: string, kind: string, url: string, persistence: string }): boolean {
+  return source.id === TIKTOK_POLICY_PAGE_SOURCE.id && source.catalogId === TIKTOK_POLICY_PAGE_SOURCE.catalogId
+    && source.kind === "web_list" && source.url === TIKTOK_POLICY_PAGE_SOURCE.url && source.persistence === "excerpt_only"
+}
+
 const HOUR = 60 * 60 * 1000
 
 export const intelSourceSeeds: readonly IntelSourceSeed[] = [

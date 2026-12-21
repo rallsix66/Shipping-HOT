@@ -15,20 +15,22 @@ export interface ShippingResponse extends Omit<ShippingSnapshot, "feedItems"> {
 
 export interface TranslationStatusResponse {
   enabled: boolean
-  providerId: "deepseek"
-  model: "deepseek-v4-flash"
+  providerId: string | null
+  model: string | null
   targetLanguage: string
   configured: boolean
   secretSource: "environment" | "file" | "missing"
   maskedLast4?: string
   monthlyBudget: number
-  estimatedMonthSpend: number
-  currency: string
+  estimatedMonthSpend: number | null
+  currency: string | null
+  sharedBudgetCurrency?: string | null
   cache: { total: number, succeeded: number, pending: number, failed: number }
-  usage: { requestCount: number, successCount: number, failureCount: number, cacheHitCount: number, estimatedCost: number, currency: string }
+  usage: { requestCount: number, successCount: number, failureCount: number, cacheHitCount: number, estimatedCost: number | null, currency: string | null }
   lastCallAt?: string
   lastErrorCode?: string
-  state: "disabled" | "budget_zero" | "budget_exhausted" | "secret_missing" | "provider_blocked" | "ready"
+  state: "disabled" | "binding_unavailable" | "budget_unavailable" | "budget_zero" | "budget_exhausted" | "secret_missing" | "provider_blocked" | "ready"
+  bindingReason?: string
   gateCode?: string
   providerBlockCode?: string
 }

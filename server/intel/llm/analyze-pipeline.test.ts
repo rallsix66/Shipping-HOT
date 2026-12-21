@@ -212,7 +212,11 @@ describe("industry selection helpers", () => {
     expect(SEVERITY_SCORE_PROMPT.hash).toMatch(/^[a-f0-9]{64}$/)
     expect(EXTRACT_PROMPT.text).toContain("isOfficialStatement")
     expect(EXTRACT_PROMPT.text).toContain("isFirstParty")
-    expect(EXTRACT_PROMPT.id).toBe("extract-v2")
+    expect(EXTRACT_PROMPT.id).toBe("extract-v4")
+    expect(EXTRACT_PROMPT.hash).toBe(hash(EXTRACT_PROMPT.text))
+    expect(EXTRACT_PROMPT.hash).not.toBe("4a8ac43c50846774b0be6d22009734f11a32b92e9c2880997da76142ec89c5f7")
+    expect(PREFILTER_PROMPT.hash).toBe("8e2ec3066fbdf01ad27b64cfb56a70e6cc0461b41e7d7665bc3cf70c9077a7cd")
+    expect(SEVERITY_SCORE_PROMPT.hash).toBe("ae5da46ca3b296c7e6955d3e63bb2409340df48fb7140df3c5d1c23d6a47bdd0")
     expect(EXTRACT_PROMPT.text).toContain("publisher")
     expect(EXTRACT_PROMPT.text).toContain("documentNumber")
     expect(EXTRACT_PROMPT.text).toContain("platform")
@@ -224,6 +228,54 @@ describe("industry selection helpers", () => {
     expect(EXTRACT_PROMPT.text).toContain("①|②|③|④|⑤|⑥")
     expect(EXTRACT_PROMPT.text).toMatch(/海关总署公告/)
     expect(EXTRACT_PROMPT.text).toMatch(/船公司自身停航通告/)
+  })
+
+  it("adds only the three generic evidence and wording rules to the prior extract text", () => {
+    const previous = EXTRACT_PROMPT.text.split("\nDATE EVIDENCE --")[0]!
+    expect(hash(previous)).toBe("4a8ac43c50846774b0be6d22009734f11a32b92e9c2880997da76142ec89c5f7")
+    expect(EXTRACT_PROMPT.text).toContain("only in the supplied title and bodyText")
+    expect(EXTRACT_PROMPT.text).toContain("keep the corresponding ISO field null")
+    expect(EXTRACT_PROMPT.text).toContain("current date, unsent listing dates or metadata, named-event knowledge, or background guesses")
+    expect(EXTRACT_PROMPT.text).toContain("same unambiguous date range may be inherited by its other endpoint")
+    expect(EXTRACT_PROMPT.text).toContain("explicitly states actual congestion")
+    expect(EXTRACT_PROMPT.text).toContain("alone are not evidence of congestion")
+    expect(EXTRACT_PROMPT.text).toContain("other if none fits")
+    expect(EXTRACT_PROMPT.text).toContain("any explicit exception or operation stated to remain normal")
+    expect(EXTRACT_PROMPT.text).toContain("Never turn a partial restriction into a complete shutdown")
+    expect(EXTRACT_PROMPT.text).toContain("Treat ISO date normalization separately from verbatim numbers text")
+    expect(EXTRACT_PROMPT.text).toContain("do not add a year, paraphrase or rewrite")
+  })
+
+  it("carries scoped operations and verbatim time strings in existing numbers without rewriting authored ISO dates", () => {
+    // Authored responses establish schema support, not real-model instruction compliance.
+    const numbers = {
+      affectedOperation: "Empty-container collection stops at 06:20.",
+      continuingOperation: "Loaded-container collection remains available.",
+      startAsWritten: "2034 May 8, 06:20",
+      endAsWritten: "May 9, 07:10",
+    }
+    const parsed = parseExtractOutput(JSON.stringify({
+      ...JSON.parse(extractJson),
+      eventType: "other",
+      effectiveFrom: "2034-05-08T06:20:00",
+      effectiveUntil: "2034-05-09T07:10:00",
+      numbers,
+    }))
+    expect(parsed?.numbers).toEqual(numbers)
+    expect(parsed?.effectiveUntil).toBe("2034-05-09T07:10:00")
+    const missingYear = parseExtractOutput(JSON.stringify({
+      ...JSON.parse(extractJson),
+      effectiveFrom: null,
+      effectiveUntil: null,
+      numbers: { windowAsWritten: "May 8, 06:20 - 07:10" },
+    }))
+    expect(missingYear?.effectiveFrom).toBeNull()
+    expect(missingYear?.effectiveUntil).toBeNull()
+    expect(missingYear?.numbers.windowAsWritten).toBe("May 8, 06:20 - 07:10")
+    expect(parseExtractOutput(JSON.stringify({
+      ...JSON.parse(extractJson),
+      numbers: { affectedOperation: { measure: "pause" } },
+    }))).toBeNull()
   })
 
   it("strict-parses extract/severity; rejects silent coerces", () => {
