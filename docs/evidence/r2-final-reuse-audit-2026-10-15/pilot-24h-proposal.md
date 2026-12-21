@@ -1,5 +1,7 @@
 # R2-8 最小24h观察提案（未授权、未启动）
 
+> 2026-10-20 update: the launcher/request cap and Windows environment repair have received limited offline parent acceptance, still uncommitted. The earlier unimplemented wording below is historical. See [offline implementation](../r2-observation-launcher-offline-2026-10-19/report.md), [environment repair](../r2-observation-env-repair-2026-10-19/report.md) and [current R2 closeout](../r2-closeout-offline-2026-10-20/report.md). No positive-budget source call or 24h run has started; this proposal still needs separate authorization.
+
 这只是用户决定前的文档方案。没有创建runner/运行目录、写配置、启用Runtime或访问来源。**两源成功也只是2/39的观察，不能替代原R2-8全P1连续24h要求或改变25/39、24/34。** 当前生产允许选择仅以下既有产品：
 
 | catalog/internal ID | 精确现有URL | 已有持久许可 |
